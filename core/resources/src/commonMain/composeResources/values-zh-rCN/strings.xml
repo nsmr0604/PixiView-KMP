@@ -46,6 +46,12 @@
     <string name="error_no_data_payments">没有历史支付记录</string>
     <string name="error_network">发生网络错误</string>
     <string name="error_network_description">请检查您的网络连接并重试</string>
+    <string name="error_session_expired">登录状态已过期，请重新登录。</string>
+    <string name="error_forbidden">您没有查看此内容的权限。</string>
+    <string name="error_rate_limited">请求次数过多，请稍后再试。</string>
+    <string name="error_server">FANBOX 没有响应，请稍后再试。</string>
+    <string name="error_schema_mismatch">无法读取 FANBOX 的响应，请更新应用。</string>
+    <string name="error_guest_failure">无法初始化 FANBOX 连接，请重新启动应用。</string>
     <string name="error_paging">无法继续翻页</string>
     <string name="error_developing_feature">功能正在开发中</string>
     <string name="error_billing">无法获取购买信息</string>
@@ -54,7 +60,6 @@
     <string name="error_adult_content">R18内容</string>
     <string name="error_adult_content_test_user">此内容已被暂时限制</string>
     <string name="error_adult_content_description">显示</string>
-    <string name="error_ios_gif_support">iOS上的GIF预览目前正在开发中</string>
     <string name="error_service_status">服务可用性</string>
     <string name="error_challenged">FANBOX 的安全验证阻止了连接。请稍后重试，或尝试其他网络。</string>
     <string name="error_region_blocked">当前所在的国家或地区无法使用 FANBOX。</string>
@@ -87,8 +92,26 @@
 在设置中开启“默认打开”并添加“*.fanbox.cc”链接。</string>
     <string name="domain_validation_request_button">打开设置</string>
     <string name="domain_validation_request_never_ask">不再询问</string>
-    <string name="notify_download_channel_name">下载</string>
-    <string name="notify_download_channel_description">通知下载进度</string>
+    <string name="notify_new_post_channel_name">新投稿</string>
+    <string name="notify_new_post_channel_description">通知您支持或关注的创作者的新投稿</string>
+    <string name="notify_new_post_title">%1$s 的新投稿</string>
+    <string name="notify_new_post_multiple_title">有 %1$d 条新投稿</string>
+    <string name="notify_new_message_channel_name">新消息</string>
+    <string name="notify_new_message_channel_description">通知您支持或关注的创作者的新消息</string>
+    <string name="notify_new_message_title">%1$s 的新消息</string>
+    <string name="notify_new_message_multiple_title">有 %1$d 条新消息</string>
+    <string name="setting_top_notification">通知</string>
+    <string name="setting_top_notification_new_post">新投稿通知</string>
+    <string name="setting_top_notification_new_post_description">通知您支持或关注的创作者的新投稿</string>
+    <string name="setting_top_notification_new_message">新消息通知</string>
+    <string name="setting_top_notification_new_message_description">通知您支持或关注的创作者的新消息</string>
+    <string name="setting_top_notification_hide_adult_contents">在通知中隐藏成人内容</string>
+    <string name="setting_top_notification_hide_adult_contents_description">不在通知中显示成人投稿的标题和缩略图</string>
+    <string name="ios_notification_explanation">请允许通知，以接收您支持或关注的创作者的新投稿和消息。</string>
+    <string name="ios_notification_settings">打开设置</string>
+    <string name="notification_permission_request_title">请允许通知</string>
+    <string name="notification_permission_request_message">需要允许通知，才能通知您支持或关注的创作者的新投稿。</string>
+    <string name="notification_permission_request_button">允许</string>
     <string name="notify_download_title">下载中…</string>
     <string name="notify_download_message">插画下载正在进行中（还剩 %1$d）</string>
     <string name="library_navigation_home">主页</string>
@@ -196,7 +219,6 @@
     <string name="post_detail_oldest_post">没有上一个投稿</string>
     <string name="post_detail_newest_post">没有下一个投稿</string>
     <string name="post_detail_all_posts">查看全部投稿</string>
-    <string name="post_detail_downloading">下载中… (剩余 %1$d)</string>
     <string name="post_detail_open_browser">在浏览器打开</string>
     <string name="post_image_download">下载该图片</string>
     <string name="post_image_all_download">下载所有图片</string>
@@ -298,6 +320,15 @@
     <string name="billing_plus_purchase_button">以 %1$s 的价格购买</string>
     <string name="billing_plus_purchase_trial_button">开始 %1$s 免费试用</string>
     <string name="billing_plus_trial_label">免费试用：%1$s</string>
+    <string name="billing_plus_intro_offer_first_month_label">首月 %1$s</string>
+    <string name="billing_plus_intro_offer_label">前%1$s：%2$s</string>
+    <string name="billing_plus_intro_offer_regular_price_label">之后 %1$s / %2$s</string>
+    <string name="billing_plus_intro_offer_remaining_label">剩余 %1$s</string>
+    <string name="billing_plus_purchase_intro_button">首月 %1$s 开始支持</string>
+    <string name="offer_banner_trial_title">免费试用 Plus %1$s</string>
+    <string name="offer_banner_intro_first_month_title">Plus 首月 %1$s</string>
+    <string name="offer_banner_intro_title">Plus 前%1$s %2$s</string>
+    <string name="billing_plus_subscribed_label">当前订阅</string>
     <string name="billing_plus_annual_discount_label">比按月付费优惠 %1$d%</string>
     <string name="billing_plus_trial_period_day">%1$d天</string>
     <string name="billing_plus_trial_period_week">%1$d周</string>
@@ -368,6 +399,8 @@
     <string name="welcome_login_button_login">登录</string>
     <string name="welcome_login_button_next">下一步</string>
     <string name="welcome_login_dialog_title">登录注意事项</string>
+    <string name="welcome_login_pop_dialog_title">请重新登录</string>
+    <string name="welcome_login_pop_dialog_message">为完成 FANBOX 验证，请使用当前账号重新登录。\n\n请直接输入邮箱地址和密码登录。</string>
     <string name="welcome_login_dialog_message">由于安全问题，不支持使用Google或X（Twitter）的OAuth进行身份验证。
 
 请直接输入您的电子邮件地址和密码登录。</string>
@@ -399,4 +432,18 @@
     <string name="welcome_permission_optional">可选</string>
     <string name="welcome_permission_allow_button">授权</string>
     <string name="welcome_permission_complete_button">完成</string>
+    <string name="error_pop_required_title">需要 FANBOX 验证</string>
+    <string name="error_pop_required_description">查看此投稿需要完成 FANBOX 验证。请重新加载投稿。如果问题仍然存在，请使用同一账号重新登录。</string>
+    <string name="error_pop_required_generic">需要完成 FANBOX 验证。如果问题仍然存在，请使用同一账号重新登录。</string>
+    <string name="setting_directory_photos">照片图库</string>
+    <string name="setting_directory_default_folder">默认（Documents/FANBOX）</string>
+    <string name="setting_directory_reset_photos">恢复保存到照片图库</string>
+    <string name="setting_directory_reset_folder">恢复默认文件保存位置</string>
+    <string name="setting_directory_reselect_folder">请重新选择文件夹</string>
+    <string name="download_folder_failure">部分图片或附件未能保存。请检查保存位置，然后重新下载。</string>
+    <string name="download_folder_settings">保存位置设置</string>
+    <string name="setting_directory_choose_failed">无法更改保存位置。</string>
+    <string name="download_interrupted">下载已中断。</string>
+    <string name="download_partial">下载已中断。部分内容可能已保存。请检查保存位置后再重新下载。</string>
+    <string name="ad_privacy_options">广告隐私设置</string>
 </resources>

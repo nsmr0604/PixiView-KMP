@@ -19,11 +19,10 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import me.matsumo.fanbox.core.billing.BillingClient
-import me.matsumo.fanbox.core.common.PixiViewConfig
 import me.matsumo.fanbox.core.common.util.suspendRunCatching
-import me.matsumo.fanbox.core.datastore.LaunchLogDataStore
-import me.matsumo.fanbox.core.logs.category.BillingLog
+import me.matsumo.fanbox.core.logs.category.AdsLog
 import me.matsumo.fanbox.core.logs.logger.LogConfigurator
+import me.matsumo.fanbox.core.logs.logger.analyticsProfile
 import me.matsumo.fanbox.core.logs.logger.send
 import me.matsumo.fanbox.core.model.DownloadState
 import me.matsumo.fanbox.core.model.GuestSource
@@ -34,11 +33,16 @@ import me.matsumo.fanbox.core.model.fanbox.MetaData
 import me.matsumo.fanbox.core.model.updatedBy
 import me.matsumo.fanbox.core.repository.DownloadPostsRepository
 import me.matsumo.fanbox.core.repository.FanboxRepository
+import me.matsumo.fanbox.core.repository.LaunchLogRepository
 import me.matsumo.fanbox.core.repository.SettingRepository
 import me.matsumo.fanbox.core.resources.Res
 import me.matsumo.fanbox.core.resources.error_no_data
 import me.matsumo.fanbox.core.resources.home_app_lock_message
 import me.matsumo.fanbox.core.resources.home_app_lock_title
+import me.matsumo.fanbox.core.ui.ads.InterstitialAdShowResult
+import me.matsumo.fanbox.core.ui.ads.shouldShowPostDetailInterstitialAd
+import me.matsumo.fanbox.core.ui.extensition.Platform
+import me.matsumo.fanbox.core.ui.extensition.currentPlatform
 import me.matsumo.fanbox.core.ui.extensition.getFanboxMetadataDummy
 import org.jetbrains.compose.resources.getString
 import kotlin.time.Clock
@@ -51,9 +55,8 @@ class PixiViewViewModel(
     private val settingRepository: SettingRepository,
     private val fanboxRepository: FanboxRepository,
     downloadPostsRepository: DownloadPostsRepository,
-    private val launchLogDataStore: LaunchLogDataStore,
+    launchLogRepository: LaunchLogRepository,
     private val billingClient: BillingClient,
-    private val pixiViewConfig: PixiViewConfig,
 ) : ViewModel() {
 
     private val loginStateFlow: MutableSharedFlow<LoginState> = MutableSharedFlow(replay = 1)
@@ -61,20 +64,13 @@ class PixiViewViewModel(
     private val metadataFlow: MutableStateFlow<MetaData> = MutableStateFlow(getFanboxMetadataDummy())
     private val isBillingSyncSucceededFlow: MutableStateFlow<Boolean> = MutableStateFlow(false)
 
-    // インタースティシャル広告の頻度判定用。永続化せずプロセス内のみ保持する
     // 非公式ビルドでは interstitial 広告を扱わない
+//    // インタースティシャル広告の頻度判定用。永続化せずプロセス内のみ保持する
 //    private var interstitialPostCloseCount = 0
 //    private var lastInterstitialShownEpochSeconds = 0L
-
-    init {
-        // debug ビルドでは CAIOS ID（pixiViewId）を常にダミーに上書きする。
-        // 既に保存済みの端末でも置き換わる。実機を一意に特定できる値を送らないため。
-        if (pixiViewConfig.isDebug) {
-            viewModelScope.launch {
-                settingRepository.setPixiViewId("00000000-0000-0000-0000-000000000000")
-            }
-        }
-    }
+//
+//    // 前回の試行で表示できなかったか。true のあいだは、クローズ回数によらず次のクローズで再試行する
+//    private var isInterstitialShowRetryPending = false
 
     val screenState = combine(
         listOf(
@@ -102,7 +98,7 @@ class PixiViewViewModel(
                 fanboxMetadata = fanboxMetadata,
                 downloadState = downloadState,
                 loginState = loginState,
-                isAppLocked = if (setting.isUseAppLock) isAppLocked else false,
+                isAppLocked = isAppLocked && (currentPlatform != Platform.Android || setting.isUseAppLock),
                 isBillingSyncSucceeded = isBillingSyncSucceeded,
             ),
         )
@@ -115,28 +111,33 @@ class PixiViewViewModel(
     /** 起動中の読み込み画面で、guest のロードを待っていることを示すために使う。 */
     val guestSource: StateFlow<GuestSource> = fanboxRepository.guestSource
 
+    private val reviews = ReviewRequests()
+    val reviewRequest = reviews.requests
+
     init {
-        launchLogDataStore.launch()
+        launchLogRepository.launch()
+
+        viewModelScope.launch {
+            reviews.observe(
+                reservations = downloadPostsRepository.reservingPosts,
+                launchCount = launchLogRepository::getLaunchCount,
+            )
+        }
 
         viewModelScope.launch {
             fanboxRepository.logoutTrigger.collectLatest {
-                loginStateFlow.emit(LoginState.LoggedOut)
+                markLoggedOut()
             }
         }
 
         viewModelScope.launch {
             fanboxRepository.sessionInvalidatedTrigger.collectLatest {
-                loginStateFlow.emit(LoginState.LoggedOut)
+                markLoggedOut()
             }
         }
 
         viewModelScope.launch {
-            settingRepository.setting.collectLatest {
-                LogConfigurator.configure(
-                    pixiViewConfig = pixiViewConfig,
-                    setting = it,
-                )
-            }
+            settingRepository.analyticsSettings.collect(LogConfigurator::configure)
         }
 
         viewModelScope.launch {
@@ -170,20 +171,6 @@ class PixiViewViewModel(
                 shownAtMillis = shownAtMillis,
                 unsubscribeDetectedAtMillis = setting.plusUnsubscribeDetectedAtMillis,
             )
-
-            BillingLog.retentionPromptShown(
-                planType = setting.plusPlanType.name,
-                unsubscribeDetectedAtMillis = setting.plusUnsubscribeDetectedAtMillis,
-                isAnnualOfferShown = setting.shouldShowBillingRetentionAnnualOffer,
-            ).send()
-        }
-    }
-
-    fun initPixiViewId() {
-        viewModelScope.launch {
-            // CAIOS ID（pixiViewId）は PixiView 独自の診断ログ用 ID で pixiv/FANBOX には不要。
-            // 非公式ビルドでは固定のダミー値を設定し、実機を一意に特定できる値を送らない。
-            settingRepository.setPixiViewId("00000000-0000-0000-0000-000000000000")
         }
     }
 
@@ -210,8 +197,15 @@ class PixiViewViewModel(
                 Napier.w(failure) { "Failed to clear the session before logging in again." }
             }
 
-            loginStateFlow.emit(LoginState.LoggedOut)
+            markLoggedOut()
         }
+    }
+
+    private suspend fun markLoggedOut() {
+        fanboxRepository.libraryAccount.bind(null)
+        onNotificationLogout()
+        analyticsProfile.login(LoginState.LoggedOut)
+        loginStateFlow.emit(LoginState.LoggedOut)
     }
 
     private suspend fun applyLoginState(checkedState: LoginState) {
@@ -220,8 +214,25 @@ class PixiViewViewModel(
 
         Napier.d { "update home state. loginState: ${nextState::class.simpleName}" }
 
+        val previousUser = (currentState as? LoginState.LoggedIn)?.metaData?.context?.user?.userId
+        val nextUser = (nextState as? LoginState.LoggedIn)?.metaData?.context?.user?.userId
+        val switched = previousUser != null && nextUser != null && previousUser != nextUser
+
+        val loggedOut = currentState is LoginState.LoggedIn && nextState is LoginState.LoggedOut
+
+        if (switched || loggedOut) {
+            onNotificationLogout()
+        }
+
+        when (checkedState) {
+            is LoginState.LoggedIn -> fanboxRepository.libraryAccount.bind(nextUser)
+            LoginState.LoggedOut -> fanboxRepository.libraryAccount.bind(null)
+            else -> Unit
+        }
+
         if (nextState is LoginState.LoggedIn) metadataFlow.value = nextState.metaData
 
+        analyticsProfile.login(checkedState)
         loginStateFlow.emit(nextState)
     }
 
@@ -247,6 +258,12 @@ class PixiViewViewModel(
         }
     }
 
+    internal suspend fun usesAppLock(): Boolean = settingRepository.loadAppLock()
+
+    internal fun updateLock(locked: Boolean) {
+        isAppLockedFlow.value = locked
+    }
+
     fun setAppLock(isAppLock: Boolean) {
         viewModelScope.launch {
             isAppLockedFlow.emit(if (settingRepository.setting.first().isUseAppLock) isAppLock else false)
@@ -255,21 +272,30 @@ class PixiViewViewModel(
 
     // 非公式ビルドでは interstitial 広告を表示しない
 //    @OptIn(ExperimentalTime::class)
-//    suspend fun onPostDetailClosedForInterstitialAd(showInterstitialAd: suspend () -> Boolean) {
+//    suspend fun onPostDetailClosedForInterstitialAd(showInterstitialAd: suspend () -> InterstitialAdShowResult) {
 //        val setting = settingRepository.setting.first()
 //        if (!setting.canHandlePostDetailInterstitialAd()) return
 //
 //        val currentEpochSeconds = Clock.System.now().epochSeconds
+//        val isRetry = isInterstitialShowRetryPending
 //        interstitialPostCloseCount += 1
 //
 //        val canShowInterstitialAd = shouldShowPostDetailInterstitialAd(
 //            postCloseCount = interstitialPostCloseCount,
 //            currentEpochSeconds = currentEpochSeconds,
 //            lastShownEpochSeconds = lastInterstitialShownEpochSeconds,
+//            isRetryPending = isRetry,
 //        )
 //        if (!canShowInterstitialAd) return
 //
-//        if (showInterstitialAd()) {
+//        val showResult = showInterstitialAd()
+//        val wasShown = showResult == InterstitialAdShowResult.Shown
+//
+//        AdsLog.interstitialShowAttempted(showResult.logValue, isRetry).send()
+//
+//        isInterstitialShowRetryPending = !wasShown
+//
+//        if (wasShown) {
 //            interstitialPostCloseCount = 0
 //            lastInterstitialShownEpochSeconds = currentEpochSeconds
 //        }
@@ -290,25 +316,6 @@ class PixiViewViewModel(
 
 // 非公式ビルドでは interstitial 広告を扱わない
 //private fun Setting.canHandlePostDetailInterstitialAd(): Boolean = !hasPrivilege && shouldShowInterstitialAd
-//
-//private fun shouldShowPostDetailInterstitialAd(
-//    postCloseCount: Int,
-//    currentEpochSeconds: Long,
-//    lastShownEpochSeconds: Long,
-//): Boolean {
-//    val reachesTriggerCount = postCloseCount >= INTERSTITIAL_POST_CLOSE_TRIGGER_COUNT
-//    val matchesTriggerInterval = postCloseCount % INTERSTITIAL_POST_CLOSE_TRIGGER_COUNT == 0
-//    val elapsedSeconds = currentEpochSeconds - lastShownEpochSeconds
-//    val satisfiesCooldown = elapsedSeconds >= INTERSTITIAL_AD_COOLDOWN_SECONDS
-//
-//    return reachesTriggerCount && matchesTriggerInterval && satisfiesCooldown
-//}
-//
-///** インタースティシャル広告を表示する投稿詳細クローズ回数。 */
-//private const val INTERSTITIAL_POST_CLOSE_TRIGGER_COUNT = 2
-//
-///** インタースティシャル広告表示後に再表示を抑制する秒数。 */
-//private const val INTERSTITIAL_AD_COOLDOWN_SECONDS = 180L
 
 /** アプリ全体の表示状態をまとめた UI モデル。 */
 @Stable

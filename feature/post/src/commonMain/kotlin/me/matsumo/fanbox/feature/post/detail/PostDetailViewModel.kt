@@ -24,14 +24,18 @@ import me.matsumo.fanbox.core.model.fanbox.Post
 import me.matsumo.fanbox.core.model.fanbox.PostDetail
 import me.matsumo.fanbox.core.model.fanbox.PostId
 import me.matsumo.fanbox.core.model.fanbox.UserId
+import me.matsumo.fanbox.core.model.popRequiredErrorOrNull
 import me.matsumo.fanbox.core.model.toScreenStateError
 import me.matsumo.fanbox.core.model.updateWhenIdle
 import me.matsumo.fanbox.core.repository.DownloadPostsRepository
 import me.matsumo.fanbox.core.repository.FanboxRepository
 import me.matsumo.fanbox.core.repository.SettingRepository
 import me.matsumo.fanbox.core.repository.TranslationRepository
+import me.matsumo.fanbox.core.repository.pop.popLabel
 import me.matsumo.fanbox.core.resources.Res
 import me.matsumo.fanbox.core.resources.error_network
+import me.matsumo.fanbox.core.resources.error_pop_required_description
+import me.matsumo.fanbox.core.resources.error_pop_required_title
 import me.matsumo.fanbox.core.resources.post_detail_comment_comment_failed
 import me.matsumo.fanbox.core.resources.post_detail_comment_commented
 import me.matsumo.fanbox.core.resources.post_detail_comment_delete_failed
@@ -75,27 +79,48 @@ class PostDetailViewModel(
 
     fun fetch() {
         viewModelScope.launch {
-            _screenState.value = ScreenState.Loading
-            _screenState.value = suspendRunCatching {
-                val postDetail = fanboxRepository.getPostDetail(postId)
-                val creatorDetail = fanboxRepository.getCreatorDetailCached(postDetail.user!!.creatorId!!)
-                val comments = runCatching { fanboxRepository.getPostComment(postId) }
-                    .onFailure { recordException(it) }
-                    .getOrElse { PageOffsetInfo(emptyList(), null) }
-
-                PostDetailUiState(
-                    setting = settingRepository.setting.first(),
-                    metaData = fanboxRepository.getMetadata(),
-                    bookmarkedPostIds = fanboxRepository.bookmarkedPostsIds.first(),
-                    postDetail = postDetail,
-                    creatorDetail = creatorDetail,
-                    comments = comments,
-                )
-            }.fold(
-                onSuccess = { ScreenState.Idle(it) },
-                onFailure = { it.toScreenStateError() },
-            )
+            fetchDetail()
         }
+    }
+
+    private suspend fun fetchDetail() {
+        _screenState.value = ScreenState.Loading
+
+        suspendRunCatching {
+            val postDetail = fanboxRepository.getPostDetail(postId)
+            val creatorDetail = fanboxRepository.getCreatorDetailCached(postDetail.user!!.creatorId!!)
+            val comments = runCatching { fanboxRepository.getPostComment(postId) }
+                .onFailure { recordException(it) }
+                .getOrElse { PageOffsetInfo(emptyList(), null) }
+
+            PostDetailUiState(
+                setting = settingRepository.setting.first(),
+                metaData = fanboxRepository.getMetadata(),
+                bookmarkedPostIds = fanboxRepository.bookmarkedPostsIds.first(),
+                postDetail = postDetail,
+                creatorDetail = creatorDetail,
+                comments = comments,
+            )
+        }.fold(
+            onSuccess = { uiState ->
+                _screenState.value = ScreenState.Idle(uiState)
+            },
+            onFailure = ::handleFetchFailure,
+        )
+    }
+
+    private fun handleFetchFailure(failure: Throwable) {
+        val popError = failure.popRequiredErrorOrNull()
+        if (popError != null) {
+            _screenState.value = ScreenState.Error(
+                popRequired = popError.popLabel(),
+                title = Res.string.error_pop_required_title,
+                message = Res.string.error_pop_required_description,
+            )
+            return
+        }
+
+        _screenState.value = failure.toScreenStateError()
     }
 
     fun translate(postDetail: PostDetail) {
@@ -190,7 +215,7 @@ class PostDetailViewModel(
     fun commentLike(commentId: CommentId) {
         viewModelScope.launch {
             suspendRunCatching {
-                fanboxRepository.likeComment(commentId)
+                fanboxRepository.likeComment(postId, commentId)
             }
         }
     }
@@ -231,7 +256,7 @@ class PostDetailViewModel(
         viewModelScope.launch {
             (screenState.value as? ScreenState.Idle)?.also { data ->
                 _screenState.value = suspendRunCatching {
-                    fanboxRepository.deleteComment(commentId)
+                    fanboxRepository.deleteComment(postId, commentId)
                     fanboxRepository.getPostComment(postId)
                 }.fold(
                     onSuccess = {

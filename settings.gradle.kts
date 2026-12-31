@@ -12,8 +12,6 @@ pluginManagement {
         mavenCentral()
         gradlePluginPortal()
         maven("https://www.jitpack.io")
-        maven("https://maven.pkg.jetbrains.space/public/p/compose/dev")
-        maven("https://maven.pkg.jetbrains.space/public/p/ktor/eap")
     }
 }
 
@@ -28,8 +26,6 @@ dependencyResolutionManagement {
         // jitpack より前に置く（jitpack は未収録アーティファクトで 401 を返し解決が中断される）。
         maven("https://jogamp.org/deployment/maven")
         maven("https://www.jitpack.io")
-        maven("https://maven.pkg.jetbrains.space/public/p/compose/dev")
-        maven("https://maven.pkg.jetbrains.space/public/p/ktor/eap")
     }
 }
 

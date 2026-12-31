@@ -10,7 +10,12 @@ class EntitlementInfo(
     val productIdentifier: String,
     val productPlanIdentifier: String?,
     val unsubscribeDetectedAtMillis: Long?,
+    val store: Store? = null,
 )
+
+enum class Store { PLAY_STORE, APP_STORE, STRIPE, MAC_APP_STORE, AMAZON, UNKNOWN }
+
+enum class GoogleReplacementMode { CHARGE_FULL_PRICE, CHARGE_PRORATED_PRICE, WITHOUT_PRORATION, DEFERRED, UNKNOWN }
 
 enum class PeriodType { NORMAL, TRIAL, INTRO, PREPAID, UNKNOWN }
 
@@ -20,19 +25,32 @@ enum class PackageType { UNKNOWN, WEEKLY, MONTHLY, TWO_MONTH, QUARTERLY, SIX_MON
 
 class Period(val value: Int, val unit: PeriodUnit)
 
-class Phase(val billingPeriod: Period)
+class Price(val amountMicros: Long, val formatted: String)
 
-class SubscriptionOptions(val freeTrial: SubscriptionOptions?)
+class Phase(
+    val billingPeriod: Period,
+    val price: Price = Price(amountMicros = 0L, formatted = ""),
+    val billingCycleCount: Int? = null,
+)
 
-val SubscriptionOptions.freePhase: Phase
+class SubscriptionOption(val id: String = "")
+
+val SubscriptionOption.freePhase: Phase
     get() = Phase(billingPeriod = Period(value = 0, unit = PeriodUnit.UNKNOWN))
 
-class Price(val amountMicros: Long, val formatted: String)
+val SubscriptionOption.introPhase: Phase?
+    get() = null
+
+class SubscriptionOptions(
+    val freeTrial: SubscriptionOption? = null,
+    val introOffer: SubscriptionOption? = null,
+    val basePlan: SubscriptionOption? = null,
+)
 
 class StoreProduct(
     val id: String,
     val price: Price,
-    val subscriptionOptions: SubscriptionOptions?,
+    val subscriptionOptions: SubscriptionOptions? = null,
 )
 
 class Package(
@@ -41,9 +59,15 @@ class Package(
     val storeProduct: StoreProduct,
 )
 
-class Offering(val availablePackages: List<Package> = emptyList())
+class Offering(
+    val identifier: String = "",
+    val availablePackages: List<Package> = emptyList(),
+)
 
-class Offerings(val current: Offering?)
+class Offerings(
+    val current: Offering? = null,
+    val all: Map<String, Offering> = emptyMap(),
+)
 
 enum class PurchasesErrorCode { UNKNOWN_ERROR, PURCHASE_CANCELLED_ERROR, STORE_PROBLEM_ERROR, NETWORK_ERROR }
 

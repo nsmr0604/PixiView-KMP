@@ -9,6 +9,9 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import me.matsumo.fanbox.core.common.util.suspendRunCatching
+import me.matsumo.fanbox.core.logs.category.DiscoveryLog
+import me.matsumo.fanbox.core.logs.logger.discoveryResult
+import me.matsumo.fanbox.core.logs.logger.send
 import me.matsumo.fanbox.core.model.ScreenState
 import me.matsumo.fanbox.core.model.Setting
 import me.matsumo.fanbox.core.model.fanbox.CreatorDetail
@@ -42,22 +45,7 @@ class LibraryDiscoveryViewModel(private val settingRepository: SettingRepository
         viewModelScope.launch {
             _screenState.value = ScreenState.Loading
             _screenState.value = suspendRunCatching {
-                val followingCreators = suspendRunCatching {
-                    fanboxRepository.getFollowingCreators()
-                }.getOrElse { emptyList() }
-                val recommendedCreators = suspendRunCatching {
-                    fanboxRepository.getRecommendedCreators()
-                }.getOrElse { emptyList() }
-                val followingPixivCreators = suspendRunCatching {
-                    fanboxRepository.getFollowingPixivCreators()
-                }.getOrElse { emptyList() }
-
-                LibraryDiscoveryUiState(
-                    setting = settingRepository.setting.first(),
-                    followingCreators = followingCreators.shuffled(),
-                    recommendedCreators = recommendedCreators,
-                    followingPixivCreators = followingPixivCreators,
-                )
+                loadCreators()
             }.fold(
                 onSuccess = { ScreenState.Idle(it) },
                 onFailure = {
@@ -65,6 +53,27 @@ class LibraryDiscoveryViewModel(private val settingRepository: SettingRepository
                 },
             )
         }
+    }
+
+    private suspend fun loadCreators(): LibraryDiscoveryUiState {
+        val simplified = fanboxRepository.libraryAccount.mode.value?.simplified == true
+        val following = suspendRunCatching { fanboxRepository.getFollowingCreators() }
+        val recommended = suspendRunCatching { fanboxRepository.getRecommendedCreators() }
+        val pixiv = suspendRunCatching { fanboxRepository.getFollowingPixivCreators() }
+        val failed = following.isFailure || recommended.isFailure || pixiv.isFailure
+
+        DiscoveryLog.results(
+            type = if (simplified) "simplified" else "normal",
+            result = discoveryResult(listOf(following, recommended, pixiv)),
+        ).send()
+
+        return LibraryDiscoveryUiState(
+            setting = settingRepository.setting.first(),
+            followingCreators = following.getOrNull().orEmpty().shuffled(),
+            recommendedCreators = recommended.getOrNull().orEmpty(),
+            followingPixivCreators = pixiv.getOrNull().orEmpty(),
+            failed = failed,
+        )
     }
 
     fun follow(creatorUserId: UserId) {
@@ -80,10 +89,12 @@ class LibraryDiscoveryViewModel(private val settingRepository: SettingRepository
     }
 }
 
+/** 発見に表示できる一覧と、再試行が必要な取得失敗の有無。 */
 @Stable
 data class LibraryDiscoveryUiState(
     val setting: Setting,
     val followingCreators: List<CreatorDetail>,
     val recommendedCreators: List<CreatorDetail>,
     val followingPixivCreators: List<CreatorDetail>,
+    val failed: Boolean,
 )

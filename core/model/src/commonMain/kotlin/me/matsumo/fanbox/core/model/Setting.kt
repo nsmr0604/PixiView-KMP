@@ -34,6 +34,9 @@ data class Setting(
     val isOverrideAdultContents: Boolean,
     val isHideRestricted: Boolean,
     val isAutoImagePreview: Boolean,
+    val isNewPostNotificationEnabled: Boolean,
+    val isNewMessageNotificationEnabled: Boolean,
+    val isHideAdultContentsInNotification: Boolean,
     val isTestUser: Boolean,
     val isDeveloperMode: Boolean,
     val isPlusMode: Boolean,
@@ -43,9 +46,13 @@ data class Setting(
     val plusPlanType: BillingPlan.Type,
     val plusRetentionPromptLastShownAtMillis: Long,
     val plusRetentionPromptLastShownUnsubscribeDetectedAtMillis: Long?,
+    val onboardingPending: Boolean = false,
 ) {
     /** Plus として扱う機能を利用できるかどうか。 */
     val hasPrivilege get() = isPlusMode || isDeveloperMode
+
+    /** 課金画面で契約中として扱うプラン。Plus が有効で、契約プランが分かる場合だけ返す。 */
+    val subscribedPlanType get() = plusPlanType.takeIf { planType -> isPlusMode && planType != BillingPlan.Type.UNKNOWN }
 
     /** クリエイター全投稿の一括ダウンロードを利用できるかどうか。 */
     val canBulkDownload get() = isDeveloperMode || (isPlusMode && !isPlusTrial)
@@ -120,6 +127,9 @@ data class Setting(
             isOverrideAdultContents = true,
             isHideRestricted = false,
             isAutoImagePreview = false,
+            isNewPostNotificationEnabled = true,
+            isNewMessageNotificationEnabled = true,
+            isHideAdultContentsInNotification = false,
             isTestUser = false,
             // 開発モードを既定で ON にする。テスト配布ビルドでは PIN 入力の手間を省くため。
             // Guest チャンネルが Dev に切り替わる副作用がある点に注意。

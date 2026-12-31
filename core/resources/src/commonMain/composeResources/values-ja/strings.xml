@@ -50,6 +50,12 @@
     <string name="error_no_data_notify">通知はまだ届いていません</string>
     <string name="error_network">通信エラーが発生しました</string>
     <string name="error_network_description">通信環境をご確認の上、再度お試しください</string>
+    <string name="error_session_expired">ログイン状態の有効期限が切れました。再度ログインしてください。</string>
+    <string name="error_forbidden">このコンテンツを閲覧する権限がありません。</string>
+    <string name="error_rate_limited">リクエストが多すぎます。しばらく時間をおいてから再度お試しください。</string>
+    <string name="error_server">FANBOX が応答していません。しばらくしてから再度お試しください。</string>
+    <string name="error_schema_mismatch">FANBOX の応答を読み取れませんでした。アプリを更新してください。</string>
+    <string name="error_guest_failure">FANBOX を読み込む準備ができませんでした。アプリを再起動してください。</string>
     <string name="error_paging">ページネーションを継続できません</string>
     <string name="error_developing_feature">開発中の機能です</string>
     <string name="error_billing">購入情報を取得できませんでした</string>
@@ -58,7 +64,6 @@
     <string name="error_adult_content">成人向けコンテンツ</string>
     <string name="error_adult_content_test_user">このコンテンツは一時的に制限されています</string>
     <string name="error_adult_content_description">表示する</string>
-    <string name="error_ios_gif_support">iOS での GIF のプレビューは\n現在開発中です</string>
     <string name="error_service_status">サービス稼働状況</string>
     <string name="error_challenged">FANBOX のセキュリティ確認で通信が止められました。時間をおくか、別のネットワークでお試しください。</string>
     <string name="error_region_blocked">現在の国や地域からは FANBOX を利用できません。</string>
@@ -94,8 +99,26 @@
     <string name="domain_validation_request_never_ask">今後表示しない</string>
 
     <!-- Notify -->
-    <string name="notify_download_channel_name">ダウンロード</string>
-    <string name="notify_download_channel_description">ダウンロードの進捗状況を通知します</string>
+    <string name="notify_new_post_channel_name">新着投稿</string>
+    <string name="notify_new_post_channel_description">支援中・フォロー中のクリエイターの新着投稿を通知します</string>
+    <string name="notify_new_post_title">%1$s の新着投稿</string>
+    <string name="notify_new_post_multiple_title">%1$d 件の新着投稿があります</string>
+    <string name="notify_new_message_channel_name">新着メッセージ</string>
+    <string name="notify_new_message_channel_description">支援中・フォロー中のクリエイターからの新着メッセージを通知します</string>
+    <string name="notify_new_message_title">%1$s の新着メッセージ</string>
+    <string name="notify_new_message_multiple_title">%1$d 件の新着メッセージがあります</string>
+    <string name="setting_top_notification">通知</string>
+    <string name="setting_top_notification_new_post">新着投稿の通知</string>
+    <string name="setting_top_notification_new_post_description">支援中・フォロー中のクリエイターの新着投稿を通知します</string>
+    <string name="setting_top_notification_new_message">新着メッセージの通知</string>
+    <string name="setting_top_notification_new_message_description">支援中・フォロー中のクリエイターからの新着メッセージを通知します</string>
+    <string name="setting_top_notification_hide_adult_contents">成人向けコンテンツの通知を隠す</string>
+    <string name="setting_top_notification_hide_adult_contents_description">成人向けの投稿のタイトルとサムネイルを通知に表示しません</string>
+    <string name="ios_notification_explanation">支援中・フォロー中のクリエイターの新着投稿やメッセージをお知らせするには、通知の許可が必要です。</string>
+    <string name="ios_notification_settings">設定を開く</string>
+    <string name="notification_permission_request_title">通知を許可してください</string>
+    <string name="notification_permission_request_message">支援中・フォロー中のクリエイターの新着投稿をお知らせするには、通知の許可が必要です。</string>
+    <string name="notification_permission_request_button">許可する</string>
     <string name="notify_download_title">ダウンロード中…</string>
     <string name="notify_download_message">イラストのダウンロードを実行中です（残り%1$d枚）</string>
 
@@ -217,7 +240,6 @@
     <string name="post_detail_oldest_post">前の投稿はありません</string>
     <string name="post_detail_newest_post">次の投稿はありません</string>
     <string name="post_detail_all_posts">すべての投稿を見る</string>
-    <string name="post_detail_downloading">ダウンロード中… (残り%1$d件)</string>
     <string name="post_detail_open_browser">ブラウザで開く</string>
     <string name="post_image_download">この画像をダウンロード</string>
     <string name="post_image_all_download">すべての画像をダウンロード</string>
@@ -331,6 +353,15 @@
     <string name="billing_plus_purchase_button">%1$sで支援</string>
     <string name="billing_plus_purchase_trial_button">%1$s無料で試す</string>
     <string name="billing_plus_trial_label">無料トライアル: %1$s</string>
+    <string name="billing_plus_intro_offer_first_month_label">初月 %1$s</string>
+    <string name="billing_plus_intro_offer_label">最初の%1$s: %2$s</string>
+    <string name="billing_plus_intro_offer_regular_price_label">以降は %1$s / %2$s</string>
+    <string name="billing_plus_intro_offer_remaining_label">残り %1$s</string>
+    <string name="billing_plus_purchase_intro_button">初月%1$sで支援</string>
+    <string name="offer_banner_trial_title">Plus を%1$s無料で試せます</string>
+    <string name="offer_banner_intro_first_month_title">Plus の初月が %1$s</string>
+    <string name="offer_banner_intro_title">Plus の最初の%1$sが %2$s</string>
+    <string name="billing_plus_subscribed_label">契約中</string>
     <string name="billing_plus_annual_discount_label">月払いより %1$d% お得</string>
     <string name="billing_plus_trial_period_day">%1$d日間</string>
     <string name="billing_plus_trial_period_week">%1$d週間</string>
@@ -401,6 +432,8 @@
     <string name="welcome_login_button_next">次へ</string>
     <string name="welcome_login_dialog_title">ログインの注意</string>
     <string name="welcome_login_dialog_message">GoogleやX(Twitter)のOAuthを利用した認証はセキュリティ上の懸念により対応していません。\n\nメールアドレスとパスワードを直接入力してログインを行ってください。</string>
+    <string name="welcome_login_pop_dialog_title">再ログインのお願い</string>
+    <string name="welcome_login_pop_dialog_message">FANBOX の認証のため、現在お使いのアカウントでログインし直してください。\n\nメールアドレスとパスワードを直接入力してログインしてください。</string>
     <string name="welcome_login_debug_dialog_title">注意</string>
     <string name="welcome_login_debug_dialog_message">デバッグログインを実行しますか？\n\nデバッグアカウントは事前に準備されたアカウントで、通常ユーザーの挙動を模倣します。ステージング環境保全のため、一部操作ができないもしくはエラーになる場合があります。</string>
     <string name="welcome_login_other_title">FANBOXSESSID 直接入力</string>
@@ -420,4 +453,18 @@
     <string name="welcome_permission_optional">OPTIONAL</string>
     <string name="welcome_permission_allow_button">許可</string>
     <string name="welcome_permission_complete_button">完了</string>
+    <string name="error_pop_required_title">FANBOX の認証が必要です</string>
+    <string name="error_pop_required_description">この投稿を表示するには、FANBOX での認証が必要です。投稿を再読み込みしてください。解決しない場合は、同じアカウントでログインし直してください。</string>
+    <string name="error_pop_required_generic">FANBOX での認証が必要です。問題が続く場合は、同じアカウントでログインし直してください。</string>
+    <string name="setting_directory_photos">写真ライブラリ</string>
+    <string name="setting_directory_default_folder">既定（Documents/FANBOX）</string>
+    <string name="setting_directory_reset_photos">写真ライブラリに戻す</string>
+    <string name="setting_directory_reset_folder">ファイルの保存先を既定に戻す</string>
+    <string name="setting_directory_reselect_folder">フォルダを再選択してください</string>
+    <string name="download_folder_failure">保存できなかった画像または添付ファイルがあります。保存先を確認して、再ダウンロードしてください。</string>
+    <string name="download_folder_settings">保存先の設定</string>
+    <string name="setting_directory_choose_failed">保存先を変更できませんでした。</string>
+    <string name="download_interrupted">ダウンロードが中断されました。</string>
+    <string name="download_partial">ダウンロードが中断されました。一部は保存済みの可能性があります。保存先を確認してから再ダウンロードしてください。</string>
+    <string name="ad_privacy_options">広告のプライバシー設定</string>
 </resources>

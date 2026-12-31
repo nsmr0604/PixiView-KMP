@@ -7,9 +7,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import me.matsumo.fanbox.core.common.util.recordException
+import me.matsumo.fanbox.core.common.util.recordDiagnostic
 import me.matsumo.fanbox.core.common.util.setCrashReportKey
 import me.matsumo.fanbox.core.logs.category.GuestLog
+import me.matsumo.fanbox.core.logs.logger.ApplicationVisibility
 import me.matsumo.fanbox.core.logs.logger.LogConfigurator
 import me.matsumo.fanbox.core.logs.logger.send
 import me.matsumo.fanbox.core.model.GuestSource
@@ -41,11 +42,11 @@ internal class GuestEventReporter(private val scope: CoroutineScope) {
         when (event) {
             is FanboxGuestEvent.Loaded -> reportLoaded(event.version ?: "local")
 
-            is FanboxGuestEvent.LoadFailed -> recordException(GuestEventException("Guest load failed (${event.errorType})"))
+            is FanboxGuestEvent.LoadFailed -> recordDiagnostic(GuestEventException("Guest load failed (${event.errorType})"))
 
-            is FanboxGuestEvent.SchemaMismatch -> recordException(GuestEventException("Guest rejected the ${event.endpoint} response"))
+            is FanboxGuestEvent.SchemaMismatch -> recordDiagnostic(GuestEventException("Guest rejected the ${event.endpoint} response"))
 
-            is FanboxGuestEvent.CallFailed -> recordException(
+            is FanboxGuestEvent.CallFailed -> recordDiagnostic(
                 GuestEventException("Guest ${event.operation} failed for ${event.endpoint} (${event.errorType})"),
             )
         }
@@ -53,11 +54,17 @@ internal class GuestEventReporter(private val scope: CoroutineScope) {
 
     // guest はログの送信先の設定より先にロードされうる。設定前に送ると失敗するため、設定を待ってから送る。
     private fun reportLoaded(version: String) {
+        val trigger = when (ApplicationVisibility.foreground) {
+            true -> "foreground"
+            false -> "background"
+            null -> null
+        }
+
         setCrashReportKey("guestBundleVersion", version)
 
         scope.launch {
             LogConfigurator.isConfigured.first { it }
-            GuestLog.loaded(version).send()
+            GuestLog.loaded(version = version, trigger = trigger).send()
         }
     }
 }

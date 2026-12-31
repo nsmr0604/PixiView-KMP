@@ -3,13 +3,25 @@ package com.revenuecat.purchases.kmp.ktx
 
 import com.revenuecat.purchases.kmp.Purchases
 import com.revenuecat.purchases.kmp.models.CustomerInfo
+import com.revenuecat.purchases.kmp.models.GoogleReplacementMode
 import com.revenuecat.purchases.kmp.models.Offerings
 import com.revenuecat.purchases.kmp.models.StoreProduct
+import com.revenuecat.purchases.kmp.models.SubscriptionOption
 
-suspend fun Purchases.awaitCustomerInfo(): CustomerInfo = CustomerInfo(emptyMap())
+class SuccessfulPurchase(val customerInfo: CustomerInfo)
 
-suspend fun Purchases.awaitOfferings(): Offerings = Offerings(current = null)
+suspend fun Purchases.awaitCustomerInfo(): CustomerInfo = CustomerInfo()
 
-suspend fun Purchases.awaitPurchase(pkg: StoreProduct): PurchaseResult = PurchaseResult(customerInfo = CustomerInfo(emptyMap()))
+suspend fun Purchases.awaitOfferings(): Offerings = Offerings()
 
-class PurchaseResult(val customerInfo: CustomerInfo)
+suspend fun Purchases.awaitPurchase(
+    storeProduct: StoreProduct,
+    oldProductId: String? = null,
+    replacementMode: GoogleReplacementMode? = null,
+): SuccessfulPurchase = SuccessfulPurchase(CustomerInfo())
+
+suspend fun Purchases.awaitPurchase(
+    subscriptionOption: SubscriptionOption,
+    oldProductId: String? = null,
+    replacementMode: GoogleReplacementMode? = null,
+): SuccessfulPurchase = SuccessfulPurchase(CustomerInfo())

@@ -6,10 +6,15 @@ import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.Flow
 import me.matsumo.fanbox.core.model.Destination
 import me.matsumo.fanbox.core.ui.AsyncLoadContents
 import me.matsumo.fanbox.core.ui.extensition.LocalNavigationType
@@ -25,6 +30,7 @@ import org.koin.compose.viewmodel.koinViewModel
 fun LibraryScreen(
     navigateTo: (Destination) -> Unit,
     onHomeVisibilityChange: (Boolean) -> Unit,
+    openMessageTabRequests: Flow<Unit>,
     modifier: Modifier = Modifier,
     viewModel: LibraryViewModel = koinViewModel(),
 ) {
@@ -34,19 +40,27 @@ fun LibraryScreen(
     val navigationType = LocalNavigationType.current.type
     val screenState by viewModel.screenState.collectAsStateWithLifecycle()
 
+    LifecycleEventEffect(
+        event = Lifecycle.Event.ON_RESUME,
+        onEvent = viewModel::resume,
+    )
+
     AsyncLoadContents(
         modifier = modifier,
         screenState = screenState,
     ) {
-        LibraryContent(
-            modifier = Modifier.fillMaxSize(),
-            uiState = it,
-            navigationType = navigationType,
-            drawerState = drawerState,
-            snackbarHostState = snackbarHostState,
-            navigateTo = navigateTo,
-            onHomeVisibilityChange = onHomeVisibilityChange,
-        )
+        key(it.owner) {
+            LibraryContent(
+                modifier = Modifier.fillMaxSize(),
+                uiState = it,
+                navigationType = navigationType,
+                drawerState = drawerState,
+                snackbarHostState = snackbarHostState,
+                navigateTo = navigateTo,
+                onHomeVisibilityChange = onHomeVisibilityChange,
+                openMessageTabRequests = openMessageTabRequests,
+            )
+        }
     }
 }
 
@@ -58,13 +72,17 @@ private fun LibraryContent(
     snackbarHostState: SnackbarHostState,
     navigateTo: (Destination) -> Unit,
     onHomeVisibilityChange: (Boolean) -> Unit,
+    openMessageTabRequests: Flow<Unit>,
     modifier: Modifier = Modifier,
 ) {
-    val startTab = if (uiState.setting.isTestUser) LibraryDestination.Discovery else LibraryDestination.Home
-    val tabState = rememberLibraryTabState(startTab)
+    val tabState = rememberLibraryTabState(uiState)
 
     SideEffect {
         onHomeVisibilityChange(tabState.currentTab == LibraryDestination.Home)
+    }
+
+    LaunchedEffect(openMessageTabRequests) {
+        openMessageTabRequests.collect { tabState.openMessageTab() }
     }
 
     when (navigationType) {

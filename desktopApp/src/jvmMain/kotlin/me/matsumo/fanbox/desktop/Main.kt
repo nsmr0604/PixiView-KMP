@@ -59,6 +59,7 @@ fun main() {
             KoinContext {
                 PixiViewApp(
                     windowSize = WindowWidthSizeClass.Expanded,
+                    onRequestReview = {},
                     nativeViews = persistentMapOf(),
                     modifier = androidx.compose.ui.Modifier,
                     isAdsSdkInitialized = true,

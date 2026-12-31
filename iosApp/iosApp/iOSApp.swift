@@ -1,7 +1,7 @@
 import UIKit
 import SwiftUI
+import UserNotifications
 import shared
-import GoogleMobileAds
 import FirebaseCore
 
 @main
@@ -32,18 +32,43 @@ struct iOSApp: App {
     }
 }
 
+@MainActor
 class PixiViewDelegate: NSObject, UIApplicationDelegate, ObservableObject {
-    
-    func application(application: UIApplication, launchOptions: [UIApplication.LaunchOptionsKey : Any]? = nil) -> Bool {
-        GADMobileAds.sharedInstance().start(completionHandler: nil)
+    private static var hasInitialized = false
+
+    func application(
+        _ application: UIApplication,
+        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
+    ) -> Bool {
+        guard !Self.hasInitialized else { return true }
+        Self.hasInitialized = true
+
         FirebaseApp.configure()
-        
+        InitHelperKt.doInitCrashReporter(reporter: FirebaseCrashReporter())
+        InitHelperKt.doInitAnalyticsReporter(reporter: FirebaseAnalyticsReporter())
+        InitHelperKt.doInitNapier()
+
+        if #available(iOS 26.0, *) {
+            InitHelperKt.doInitContinuedDownload(bridge: DownloadScheduler())
+        }
+
+        InitHelperKt.doInitInterstitial(bridge: InterstitialPresenter())
+        InitHelperKt.doInitReward(bridge: RewardPresenter())
+        InitHelperKt.doInitKoin()
+        UNUserNotificationCenter.current().delegate = NotificationDelegate.shared
+        NewContentScheduler.shared.register()
+
         return true
     }
 }
 
 class PixiViewSceneDelegate: NSObject, UIWindowSceneDelegate, ObservableObject {
     
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        NewContentScheduler.shared.activated()
+        AdConsent.shared.proceed()
+    }
+
     var scene: UIWindowScene?
     var window: UIWindow?
     
@@ -64,6 +89,10 @@ extension PixiViewDelegate {
     ) -> UISceneConfiguration {
         
         
+        if let response = options.notificationResponse {
+            NotificationDelegate.shared.receive(response)
+        }
+
         let configuration = UISceneConfiguration(name: nil,sessionRole: connectingSceneSession.role)
         
         if connectingSceneSession.role == .windowApplication {
@@ -71,5 +100,49 @@ extension PixiViewDelegate {
         }
         
         return configuration
+    }
+}
+
+private final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
+    static let shared = NotificationDelegate()
+
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        let isNewContent = notification.request.content.userInfo["pixiview"] as? String == "1"
+        completionHandler(isNewContent ? [.list] : [])
+    }
+
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        DispatchQueue.main.async {
+            self.receive(response)
+            completionHandler()
+        }
+    }
+
+    @MainActor
+    func receive(_ response: UNNotificationResponse) {
+        let info = response.notification.request.content.userInfo
+        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+              info["pixiview"] as? String == "1",
+              let event = info["eventId"] as? String, let id = UUID(uuidString: event),
+              let kind = info["kind"] as? String, kind == "message" || kind == "post"
+        else { return }
+
+        let post = info["postId"] as? String ?? ""
+        guard kind != "post" || !post.isEmpty else { return }
+
+        PixiViewNavHost_iosKt.openNotification(
+            eventId: id.uuidString,
+            kind: kind,
+            creatorId: info["creatorId"] as? String,
+            postId: post
+        )
     }
 }

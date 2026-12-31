@@ -46,6 +46,12 @@
     <string name="error_no_data_payments">Нет истории платежей.</string>
     <string name="error_network">Произошла ошибка соединения</string>
     <string name="error_network_description">Проверьте подключение к сети и попробуйте снова.</string>
+    <string name="error_session_expired">Срок действия сеанса истёк. Войдите снова.</string>
+    <string name="error_forbidden">У вас нет прав на просмотр этого контента.</string>
+    <string name="error_rate_limited">Слишком много запросов. Подождите немного и повторите попытку.</string>
+    <string name="error_server">FANBOX не отвечает. Повторите попытку позже.</string>
+    <string name="error_schema_mismatch">Не удалось прочитать ответ FANBOX. Обновите приложение.</string>
+    <string name="error_guest_failure">Не удалось подготовиться к загрузке FANBOX. Перезапустите приложение.</string>
     <string name="error_paging">Невозможно продолжить постраничный вывод</string>
     <string name="error_developing_feature">Функция в разработке</string>
     <string name="error_billing">Не удалось получить информацию о покупке</string>
@@ -54,7 +60,6 @@
     <string name="error_adult_content">Материал для взрослых</string>
     <string name="error_adult_content_test_user">Этот контент временно ограничен</string>
     <string name="error_adult_content_description">Показать</string>
-    <string name="error_ios_gif_support">Предпросмотр GIF на iOS в разработке</string>
     <string name="error_service_status">Состояние работы сервиса</string>
     <string name="error_challenged">Проверка безопасности FANBOX остановила соединение. Подождите немного и повторите попытку или попробуйте другую сеть.</string>
     <string name="error_region_blocked">FANBOX недоступен в вашей стране или регионе.</string>
@@ -88,8 +93,26 @@
 Включите «Открывать по умолчанию» в настройках и добавьте ссылку «*.fanbox.cc».</string>
     <string name="domain_validation_request_button">Открыть настройки</string>
     <string name="domain_validation_request_never_ask">Больше не спрашивать</string>
-    <string name="notify_download_channel_name">Скачивание</string>
-    <string name="notify_download_channel_description">Оповещение о ходе загрузки</string>
+    <string name="notify_new_post_channel_name">Новые публикации</string>
+    <string name="notify_new_post_channel_description">Уведомлять о новых публикациях авторов, которых вы поддерживаете или на которых подписаны</string>
+    <string name="notify_new_post_title">Новая публикация от %1$s</string>
+    <string name="notify_new_post_multiple_title">Новых публикаций: %1$d</string>
+    <string name="notify_new_message_channel_name">Новые сообщения</string>
+    <string name="notify_new_message_channel_description">Уведомлять о новых сообщениях авторов, которых вы поддерживаете или на которых подписаны</string>
+    <string name="notify_new_message_title">Новое сообщение от %1$s</string>
+    <string name="notify_new_message_multiple_title">Новых сообщений: %1$d</string>
+    <string name="setting_top_notification">Уведомления</string>
+    <string name="setting_top_notification_new_post">Уведомления о новых публикациях</string>
+    <string name="setting_top_notification_new_post_description">Уведомлять о новых публикациях авторов, которых вы поддерживаете или на которых подписаны</string>
+    <string name="setting_top_notification_new_message">Уведомления о новых сообщениях</string>
+    <string name="setting_top_notification_new_message_description">Уведомлять о новых сообщениях авторов, которых вы поддерживаете или на которых подписаны</string>
+    <string name="setting_top_notification_hide_adult_contents">Скрывать контент для взрослых в уведомлениях</string>
+    <string name="setting_top_notification_hide_adult_contents_description">Не показывать название и миниатюру публикаций для взрослых в уведомлениях</string>
+    <string name="ios_notification_explanation">Разрешите уведомления о новых публикациях и сообщениях авторов, которых вы поддерживаете или на которых подписаны.</string>
+    <string name="ios_notification_settings">Открыть настройки</string>
+    <string name="notification_permission_request_title">Разрешите уведомления</string>
+    <string name="notification_permission_request_message">Чтобы получать уведомления о новых публикациях авторов, которых вы поддерживаете или на которых подписаны, разрешите уведомления.</string>
+    <string name="notification_permission_request_button">Разрешить</string>
     <string name="notify_download_title">Скачивание…</string>
     <string name="notify_download_message">Иллюстрации загружаются (осталось: %1$d)</string>
     <string name="library_navigation_home">Главная</string>
@@ -199,7 +222,6 @@
     <string name="post_detail_oldest_post">Нет предыдущей публикации</string>
     <string name="post_detail_newest_post">Нет следующей публикации</string>
     <string name="post_detail_all_posts">Смотреть все публикации</string>
-    <string name="post_detail_downloading">Скачивание… (осталось: %1$d)</string>
     <string name="post_detail_open_browser">Открыть в браузере</string>
     <string name="post_image_download">Скачать данное изображение</string>
     <string name="post_image_all_download">Скачать все изображения</string>
@@ -301,6 +323,15 @@
     <string name="billing_plus_purchase_button">Купить за %1$s</string>
     <string name="billing_plus_purchase_trial_button">Начать бесплатный период: %1$s</string>
     <string name="billing_plus_trial_label">Бесплатный период: %1$s</string>
+    <string name="billing_plus_intro_offer_first_month_label">Первый месяц: %1$s</string>
+    <string name="billing_plus_intro_offer_label">Первые %1$s: %2$s</string>
+    <string name="billing_plus_intro_offer_regular_price_label">Затем %1$s / %2$s</string>
+    <string name="billing_plus_intro_offer_remaining_label">Осталось %1$s</string>
+    <string name="billing_plus_purchase_intro_button">Первый месяц за %1$s</string>
+    <string name="offer_banner_trial_title">Попробуйте Plus бесплатно: %1$s</string>
+    <string name="offer_banner_intro_first_month_title">Первый месяц Plus за %1$s</string>
+    <string name="offer_banner_intro_title">Plus за %2$s на первые %1$s</string>
+    <string name="billing_plus_subscribed_label">Текущий план</string>
     <string name="billing_plus_annual_discount_label">Скидка %1$d% по сравнению с помесячной оплатой</string>
     <string name="billing_plus_trial_period_day">%1$d д.</string>
     <string name="billing_plus_trial_period_week">%1$d нед.</string>
@@ -371,6 +402,8 @@
     <string name="welcome_login_button_login">Войти</string>
     <string name="welcome_login_button_next">Далее</string>
     <string name="welcome_login_dialog_title">Примечания к входу</string>
+    <string name="welcome_login_pop_dialog_title">Войдите снова</string>
+    <string name="welcome_login_pop_dialog_message">Для прохождения проверки FANBOX снова войдите в текущую учётную запись.\n\nВведите адрес электронной почты и пароль напрямую.</string>
     <string name="welcome_login_dialog_message">Авторизация через OAuth Google или X («Твиттер») не поддерживается по соображениям безопасности. 
 
 Пожалуйста, войдите, введя адрес электронной почты и пароль напрямую.</string>
@@ -402,4 +435,18 @@
     <string name="welcome_permission_optional">НЕОБЯЗАТЕЛЬНО</string>
     <string name="welcome_permission_allow_button">Разрешить</string>
     <string name="welcome_permission_complete_button">Готово</string>
+    <string name="error_pop_required_title">Требуется проверка FANBOX</string>
+    <string name="error_pop_required_description">Для просмотра этой публикации требуется проверка на FANBOX. Загрузите публикацию заново. Если проблема повторится, войдите снова в ту же учётную запись.</string>
+    <string name="error_pop_required_generic">Требуется проверка на FANBOX. Если проблема повторится, войдите снова в ту же учётную запись.</string>
+    <string name="setting_directory_photos">Медиатека</string>
+    <string name="setting_directory_default_folder">По умолчанию (Documents/FANBOX)</string>
+    <string name="setting_directory_reset_photos">Вернуть сохранение в медиатеку</string>
+    <string name="setting_directory_reset_folder">Вернуть папку для файлов по умолчанию</string>
+    <string name="setting_directory_reselect_folder">Выберите папку заново</string>
+    <string name="download_folder_failure">Некоторые изображения или вложения не сохранены. Проверьте папку и загрузите их снова.</string>
+    <string name="download_folder_settings">Настройки папки</string>
+    <string name="setting_directory_choose_failed">Не удалось изменить папку.</string>
+    <string name="download_interrupted">Загрузка прервана.</string>
+    <string name="download_partial">Загрузка прервана. Некоторые файлы могут быть сохранены. Проверьте папку перед повторной загрузкой.</string>
+    <string name="ad_privacy_options">Конфиденциальность рекламы</string>
 </resources>

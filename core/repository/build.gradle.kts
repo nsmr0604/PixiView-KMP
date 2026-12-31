@@ -49,6 +49,11 @@ kotlin {
             api(libs.ktor.darwin)
         }
 
+        commonTest.dependencies {
+            implementation(libs.kotlinx.coroutines.test)
+            implementation(kotlin("test"))
+        }
+
         val androidHostTest by getting {
             dependencies {
                 implementation(kotlin("test-junit"))

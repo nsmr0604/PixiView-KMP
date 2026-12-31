@@ -10,6 +10,8 @@ plugins {
 kotlin {
     android {
         namespace = "me.matsumo.fanbox.core.common"
+
+        withHostTest {}
     }
 
     sourceSets {
@@ -18,6 +20,14 @@ kotlin {
 
             api(libs.bundles.infra.api)
             api(libs.bundles.koin)
+        }
+
+        commonTest.dependencies {
+            implementation(kotlin("test"))
+        }
+
+        getByName("androidHostTest").dependencies {
+            implementation(kotlin("test-junit"))
         }
 
         androidMain.dependencies {

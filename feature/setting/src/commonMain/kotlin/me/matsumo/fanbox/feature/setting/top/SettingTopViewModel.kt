@@ -100,6 +100,24 @@ class SettingTopViewModel(
         }
     }
 
+    fun setNewPostNotificationEnabled(isEnabled: Boolean) {
+        viewModelScope.launch {
+            settingRepository.setNewPostNotificationEnabled(isEnabled)
+        }
+    }
+
+    fun setNewMessageNotificationEnabled(isEnabled: Boolean) {
+        viewModelScope.launch {
+            settingRepository.setNewMessageNotificationEnabled(isEnabled)
+        }
+    }
+
+    fun setHideAdultContentsInNotification(isHide: Boolean) {
+        viewModelScope.launch {
+            settingRepository.setHideAdultContentsInNotification(isHide)
+        }
+    }
+
     fun setHideAdultContents(isHideAdultContents: Boolean) {
         viewModelScope.launch {
             settingRepository.setHideAdultContents(isHideAdultContents)

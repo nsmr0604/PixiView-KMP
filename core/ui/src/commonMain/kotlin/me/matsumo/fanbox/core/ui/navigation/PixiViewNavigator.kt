@@ -28,6 +28,12 @@ class PixiViewNavigator(val backStack: NavBackStack<DestinationKey>) {
     val currentDestination: Destination
         get() = backStack.last().destination
 
+    fun navigateFromNotification(destination: Destination) {
+        val key = DestinationKey.of(destination)
+
+        backStack.add(key.copy(fromNotification = true))
+    }
+
     fun navigate(destination: Destination) {
         backStack.add(DestinationKey.of(destination))
     }
@@ -39,6 +45,11 @@ class PixiViewNavigator(val backStack: NavBackStack<DestinationKey>) {
         val removedKey = backStack.removeAt(backStack.lastIndex)
 
         pendingResultCallbacks -= removedKey.id
+    }
+
+    /** 根の画面まで戻る。取り除いた遷移先の、結果を受け取るコールバックは破棄する。 */
+    fun backToRoot() {
+        while (backStack.size > 1) back()
     }
 
     fun <T> navigateForResult(destination: Destination, onResult: (T) -> Unit) {

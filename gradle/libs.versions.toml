@@ -1,7 +1,7 @@
 [versions]
 # Application
-versionName = "2.3.6"
-versionCode = "76"
+versionName = "2.4.6"
+versionCode = "83"
 
 # Desktop native
 jna = "5.17.0"
@@ -41,6 +41,7 @@ androidxCore = "1.19.1"
 androidxCoreSplash = "1.2.0"
 androidxAppCompat = "1.8.0"
 androidxActivity = "1.13.0"
+androidxWork = "2.11.2"
 androidxFragment = "1.9.1"
 androidxDataStore = "1.3.0"
 androidxAnnotation = "1.11.0"
@@ -61,7 +62,7 @@ gms = "4.5.0"
 koin = "4.2.2"
 
 # matsumo
-fankt = "0.2.6-jvm1"
+fankt = "0.2.9-jvm1"
 
 # security
 ksafe = "3.3.0"
@@ -123,6 +124,7 @@ kotlin-stdlib = { module = "org.jetbrains.kotlin:kotlin-stdlib-jdk8" }
 kotlin-reflect = { module = "org.jetbrains.kotlin:kotlin-reflect" }
 
 # KotlinX
+kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "kotlinxCoroutines" }
 kotlinx-datetime = { group = "org.jetbrains.kotlinx", name = "kotlinx-datetime", version.ref = "kotlinxDatetime" }
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinxSerializationJson" }
 kotlinx-collections-immutable = { group = "org.jetbrains.kotlinx", name = "kotlinx-collections-immutable", version.ref = "kotlinxImmutable" }
@@ -135,6 +137,7 @@ androidx-constraintlayout = { module = "androidx.constraintlayout:constraintlayo
 androidx-appcompat = { module = "androidx.appcompat:appcompat", version.ref = "androidxAppCompat" }
 androidx-activity = { module = "androidx.activity:activity-ktx", version.ref = "androidxActivity" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidxActivity" }
+androidx-work-runtime = { module = "androidx.work:work-runtime-ktx", version.ref = "androidxWork" }
 androidx-fragment = { module = "androidx.fragment:fragment-ktx", version.ref = "androidxFragment" }
 androidx-datastore = { module = "androidx.datastore:datastore", version.ref = "androidxDataStore" }
 androidx-datastore-proto = { module = "androidx.datastore:datastore-core", version.ref = "androidxDataStore" }

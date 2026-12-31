@@ -12,12 +12,11 @@ import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.fragment.app.FragmentActivity
-import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
-import androidx.lifecycle.repeatOnLifecycle
 import com.applovin.sdk.AppLovinMediationProvider
 import com.applovin.sdk.AppLovinPrivacySettings
 import com.applovin.sdk.AppLovinSdk
@@ -41,14 +40,21 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import me.matsumo.fanbox.core.common.util.suspendRunCatching
-import me.matsumo.fanbox.core.logs.category.ApplicationLog
+import me.matsumo.fanbox.core.logs.category.NotificationsLog
 import me.matsumo.fanbox.core.logs.category.ReviewsLog
+import me.matsumo.fanbox.core.logs.logger.ApplicationVisibility
 import me.matsumo.fanbox.core.logs.logger.LogConfigurator
+import me.matsumo.fanbox.core.logs.logger.analyticsProfile
 import me.matsumo.fanbox.core.logs.logger.send
 import me.matsumo.fanbox.core.model.ThemeConfig
 import me.matsumo.fanbox.core.ui.ads.NativeAdsPreLoader
 import me.matsumo.fanbox.core.ui.theme.shouldUseDarkTheme
-import me.matsumo.fanbox.feature.service.DownloadPostService
+import me.matsumo.fanbox.feature.service.EXTRA_NEW_MESSAGE_COUNT
+import me.matsumo.fanbox.feature.service.EXTRA_NEW_POST_COUNT
+import me.matsumo.fanbox.feature.service.NotificationOpenRequests
+import me.matsumo.fanbox.feature.service.consumeNewMessageNotificationTap
+import me.matsumo.fanbox.feature.service.consumeNewPostNotificationTap
+import me.matsumo.fanbox.feature.service.consumeNotificationOpenRequest
 import org.json.JSONObject
 import org.koin.androidx.viewmodel.ext.android.viewModel
 import org.koin.core.component.KoinComponent
@@ -63,11 +69,11 @@ class MainActivity :
     private val viewModel by viewModel<MainViewModel>()
     private val nativeAdsPreLoader by inject<NativeAdsPreLoader>()
     private val isMobileAdsSdkInitializationStarted = AtomicBoolean(false)
-    private var stayTime = 0L
 
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
+        if (savedInstanceState == null) recordOrigin(intent)
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
@@ -90,6 +96,7 @@ class MainActivity :
             PixiViewApp(
                 modifier = Modifier.fillMaxSize(),
                 windowSize = windowSize.widthSizeClass,
+                onRequestReview = ::requestReview,
                 nativeViews = persistentMapOf(),
                 isAdsSdkInitialized = isAdsSdkInitialized,
             )
@@ -97,66 +104,85 @@ class MainActivity :
             splashScreen.setKeepOnScreenCondition { settings == null }
         }
 
-        // 広告 SDK（AppLovin / AdMob mediation）の初期化を行わない。
-        // isAdsSdkInitialized が false のままになるため、全広告ビューはプレースホルダーに
-        // なり、Reward / Native 広告のロードも発生しない。
+        // 非公式ビルドでは広告 SDK（AppLovin / AdMob mediation）の初期化を行わない。
+        // isAdsSdkInitialized が false のままになるため、全広告ビューはプレースホルダーになる。
         // initAdsSdk()
-        startService(Intent(this, DownloadPostService::class.java))
-        // 非公式ビルドではアプリ内レビュー（宣伝）を依頼しない
-        // collectReviewRequest()
+
+        // プロセスの再生成で作り直されたときは、起動した intent を同じタップとして数え直さない
+        if (savedInstanceState == null) handleNotificationTap(intent)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        viewModel.foregroundSession.start()
+    }
+
+    override fun onStop() {
+        viewModel.foregroundSession.stop(isChangingConfigurations)
+        super.onStop()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        // super が呼ぶ画面の deep link の処理より先に、通知の intent から開く画面の要求を取り出す。
+        recordOrigin(intent)
+        handleNotificationTap(intent)
+        super.onNewIntent(intent)
+    }
+
+    private fun recordOrigin(intent: Intent) {
+        val notification = intent.hasExtra(EXTRA_NEW_POST_COUNT) || intent.hasExtra(EXTRA_NEW_MESSAGE_COUNT)
+
+        if (notification || intent.data != null) ApplicationVisibility.incoming(notification)
+    }
+
+    private fun handleNotificationTap(intent: Intent) {
+        // 画面ができる前に届いても失わないよう、通知から開く画面の要求はプロセスに預ける。
+        intent.consumeNotificationOpenRequest()?.let(NotificationOpenRequests::send)
+
+        reportNotificationTap(intent)
+    }
+
+    private fun reportNotificationTap(intent: Intent) {
+        val log = intent.consumeNewPostNotificationTap()?.let(NotificationsLog::newPostTapped)
+            ?: intent.consumeNewMessageNotificationTap()?.let(NotificationsLog::newMessageTapped)
+            ?: return
+
+        lifecycleScope.launch {
+            LogConfigurator.isConfigured.first { it }
+            log.send()
+        }
     }
 
     override fun onResume() {
         super.onResume()
 
-        // 広告 SDK を初期化しないため、Native 広告の在庫更新も行わない
+        analyticsProfile.permission(
+            enabled = NotificationManagerCompat.from(this).areNotificationsEnabled(),
+        )
+
+        // 非公式ビルドでは広告 SDK を初期化しないため、Native 広告の在庫更新も行わない
         // refreshNativeAdInventory()
-
-        if (stayTime == 0L) {
-            lifecycleScope.launch {
-                // LogConfigurator が初期化されるまで待つ
-                LogConfigurator.isConfigured.first { it }
-
-                stayTime = System.currentTimeMillis()
-                ApplicationLog.open().send()
-            }
-        }
     }
 
-    override fun onStop() {
-        super.onStop()
+    // 表示の頻度は Play 側の割り当てに任せ、アプリ側では回数を制限しない
+    private suspend fun requestReview() {
+        val reviewManager = ReviewManagerFactory.create(this)
+        val reviewInfoResult = suspendRunCatching { reviewManager.requestReview() }
 
-        if (stayTime != 0L) {
-            ApplicationLog.close((System.currentTimeMillis() - stayTime) / 1000).send()
-            stayTime = 0L
+        ReviewsLog.requestReview(reviewInfoResult.isSuccess).send()
+
+        val reviewInfo = reviewInfoResult.getOrElse { throwable ->
+            Napier.w(throwable) { "Failed to request in-app review." }
+            return
         }
-    }
 
-    // 非公式ビルドではアプリ内レビュー（宣伝）を依頼しない
-//    private fun collectReviewRequest() {
-//        lifecycleScope.launch {
-//            repeatOnLifecycle(Lifecycle.State.STARTED) {
-//                viewModel.reviewRequest.collect { requestReview() }
-//            }
-//        }
-//    }
-//
-//    // 表示の頻度は Play 側の割り当てに任せ、アプリ側では回数を制限しない
-//    private suspend fun requestReview() {
-//        val reviewManager = ReviewManagerFactory.create(this)
-//        val reviewInfoResult = suspendRunCatching { reviewManager.requestReview() }
-//
-//        ReviewsLog.requestReview(reviewInfoResult.isSuccess).send()
-//
-//        val reviewInfo = reviewInfoResult.getOrElse { throwable ->
-//            Napier.w(throwable) { "Failed to request in-app review." }
-//            return
-//        }
-//
-//        suspendRunCatching { reviewManager.launchReview(this, reviewInfo) }
-//            .onSuccess { ReviewsLog.reviewed().send() }
-//            .onFailure { throwable -> Napier.w(throwable) { "Failed to launch in-app review." } }
-//    }
+        val launch = suspendRunCatching { reviewManager.launchReview(this, reviewInfo) }
+
+        launch.onFailure { throwable -> Napier.w(throwable) { "Failed to launch in-app review." } }
+        ReviewsLog.flowCompleted(
+            result = if (launch.isSuccess) "success" else "failed",
+        ).send()
+    }
 
     private fun refreshNativeAdInventory() {
         if (!viewModel.isAdsSdkInitialized.value) {

@@ -154,7 +154,7 @@ internal fun CreatorTopRoute(
         retryAction = viewModel::fetch,
         terminate = terminate,
     ) { uiState ->
-        val creatorPostsPaging = uiState.creatorPostsPaging.collectAsLazyPagingItems()
+        val creatorPostsPaging = uiState.creatorPostsPaging.paging.collectAsLazyPagingItems()
 
         Reveal(
             modifier = Modifier.fillMaxSize(),
@@ -185,10 +185,11 @@ internal fun CreatorTopRoute(
                 descriptionTransState = uiState.descriptionTransState,
                 onClickSearch = { navigateTo(Destination.PostByCreatorSearch(it)) },
                 onClickAllDownload = { navigateTo(Destination.CreatorPostsDownload(it)) },
-                onClickPost = { navigateTo(Destination.PostDetail(it, Destination.PostDetail.PagingType.Creator)) },
+                onClickPost = { navigateTo(uiState.creatorPostsPaging.detail(it)) },
                 onClickPlan = { navigatorExtension.navigateToWebPage(it.planBrowserUrl, "") },
                 onClickTag = { navigateTo(Destination.PostSearch(uiState.creatorDetail.creatorId, null, it.name)) },
                 onTerminate = terminate,
+                onClickSupportEntry = navigatorExtension::navigateToExternalWebPage,
                 onClickLink = { navigatorExtension.navigateToWebPage(it, "") },
                 onClickFollow = viewModel::follow,
                 onClickUnfollow = viewModel::unfollow,
@@ -257,6 +258,7 @@ private fun CreatorTopScreen(
     onClickPostBookmark: (Post, Boolean) -> Unit,
     onClickPlan: (CreatorPlan) -> Unit,
     onClickTag: (Tag) -> Unit,
+    onClickSupportEntry: (String) -> Unit,
     onClickLink: (String) -> Unit,
     onClickFollow: (UserId) -> Unit,
     onClickUnfollow: (UserId) -> Unit,
@@ -422,7 +424,7 @@ private fun CreatorTopScreen(
                                 creatorPlans = creatorPlans,
                                 onClickPlan = onClickPlan,
                                 onClickFanbox = {
-                                    onClickLink.invoke("https://www.fanbox.cc/@${creatorDetail.creatorId.value}")
+                                    onClickSupportEntry.invoke("https://www.fanbox.cc/@${creatorDetail.creatorId.value}")
                                 },
                             )
                         }

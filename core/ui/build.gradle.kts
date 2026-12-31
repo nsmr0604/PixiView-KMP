@@ -48,11 +48,13 @@ kotlin {
                 api(libs.placeholder)
                 api(libs.rich.editor)
                 api(libs.autolink)
+                implementation(libs.webview.compose)
             }
         }
 
         commonTest.dependencies {
             implementation(kotlin("test"))
+            implementation(libs.kotlinx.coroutines.test)
         }
 
         val androidHostTest by getting {

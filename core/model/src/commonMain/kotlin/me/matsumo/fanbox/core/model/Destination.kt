@@ -14,6 +14,7 @@ sealed interface Destination {
     data class PostDetail(
         val postId: PostId,
         val pagingType: PagingType = PagingType.Unknown,
+        val listId: String? = null,
     ) : Destination {
         @Serializable
         enum class PagingType {
@@ -26,7 +27,11 @@ sealed interface Destination {
     }
 
     @Serializable
-    data class PostImage(val postId: PostId, val index: Int) : Destination
+    data class PostImage(
+        val postId: PostId,
+        val index: Int,
+        val articleImages: ArticleImageOptions = ArticleImageOptions(),
+    ) : Destination
 
     @Serializable
     data class PostSearch(
@@ -114,7 +119,11 @@ sealed interface Destination {
 
     /** 解約予約ユーザー向けリテンション BottomSheet の遷移情報。 */
     @Serializable
-    data class BillingRetentionBottomSheet(val isAnnualOfferShown: Boolean) : Destination
+    data class BillingRetentionBottomSheet(
+        val isAnnualOfferShown: Boolean,
+        val planType: String = "unknown",
+        val detectedAt: Long? = null,
+    ) : Destination
 
     // Empty
 

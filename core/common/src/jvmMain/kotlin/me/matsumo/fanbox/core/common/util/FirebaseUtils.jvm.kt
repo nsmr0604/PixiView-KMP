@@ -4,6 +4,10 @@ actual fun recordException(exception: Throwable) {
     // no-op
 }
 
+actual fun recordDiagnostic(exception: Throwable) {
+    // no-op
+}
+
 actual fun setCrashReportKey(key: String, value: String) {
     // no-op
 }

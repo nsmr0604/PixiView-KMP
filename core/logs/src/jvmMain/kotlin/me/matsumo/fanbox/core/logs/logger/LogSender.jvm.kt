@@ -9,6 +9,10 @@ class LogSenderImpl : LogSender {
         // not implemented
     }
 
+    override fun updateProperties(setting: Setting) {
+        // not implemented
+    }
+
     override fun sendLog(log: JsonObject) {
         // not implemented
     }

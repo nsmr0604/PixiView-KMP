@@ -12,7 +12,22 @@ sealed interface ScreenState<out T> {
     data class Error(
         val message: StringResource,
         val retryTitle: StringResource? = null,
-    ) : ScreenState<Nothing>
+        val title: StringResource? = null,
+        val kind: String = "unknown",
+        val popRequired: String? = null,
+    ) : ScreenState<Nothing> {
+        /** 同じエラー世代を一度だけ報告する印。copy() で生成したインスタンスは別世代として扱う。 */
+        var reported = false
+            private set
+
+        fun claim(): Boolean {
+            if (reported) return false
+
+            reported = true
+
+            return true
+        }
+    }
 
     data class Idle<T>(var data: T) : ScreenState<T>
 }

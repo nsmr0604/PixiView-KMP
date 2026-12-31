@@ -46,6 +46,12 @@
     <string name="error_no_data_payments">결제 기록이 없습니다.</string>
     <string name="error_network">통신 과정에서 문제가 발생했습니다</string>
     <string name="error_network_description">인터넷 연결을 확인하고 다시 시도해주세요</string>
+    <string name="error_session_expired">로그인 세션이 만료되었습니다. 다시 로그인해 주세요.</string>
+    <string name="error_forbidden">이 콘텐츠를 볼 수 있는 권한이 없습니다.</string>
+    <string name="error_rate_limited">요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.</string>
+    <string name="error_server">FANBOX가 응답하지 않습니다. 잠시 후 다시 시도해 주세요.</string>
+    <string name="error_schema_mismatch">FANBOX의 응답을 읽을 수 없습니다. 앱을 업데이트해 주세요.</string>
+    <string name="error_guest_failure">FANBOX를 불러올 준비를 하지 못했습니다. 앱을 다시 시작해 주세요.</string>
     <string name="error_paging">페이징을 계속할 수 없습니다</string>
     <string name="error_developing_feature">개발 중인 기능입니다</string>
     <string name="error_billing">결제 정보를 가져오지 못했습니다</string>
@@ -54,7 +60,6 @@
     <string name="error_adult_content">성인 콘텐츠</string>
     <string name="error_adult_content_test_user">이 콘텐츠는 일시적으로 제한되었습니다</string>
     <string name="error_adult_content_description">더보기</string>
-    <string name="error_ios_gif_support">iOS의 GIF 미리보기 기능은 현재 개발 중입니다</string>
     <string name="error_service_status">서비스 운영 현황</string>
     <string name="error_challenged">FANBOX 보안 확인으로 연결이 차단되었습니다. 잠시 후 다시 시도하거나 다른 네트워크에서 시도해 주세요.</string>
     <string name="error_region_blocked">현재 국가 또는 지역에서는 FANBOX를 이용할 수 없습니다.</string>
@@ -87,8 +92,26 @@
 설정에서 "기본으로 열기"를 켜고 "*.fanbox.cc" 링크를 추가하세요.</string>
     <string name="domain_validation_request_button">오픈 세팅</string>
     <string name="domain_validation_request_never_ask">다시는 묻지 마세요</string>
-    <string name="notify_download_channel_name">다운로드</string>
-    <string name="notify_download_channel_description">알림창에서 다운로드 상태를 확인하세요</string>
+    <string name="notify_new_post_channel_name">새 게시물</string>
+    <string name="notify_new_post_channel_description">후원 중·팔로우 중인 크리에이터의 새 게시물을 알려 드립니다</string>
+    <string name="notify_new_post_title">%1$s의 새 게시물</string>
+    <string name="notify_new_post_multiple_title">새 게시물 %1$d개가 있습니다</string>
+    <string name="notify_new_message_channel_name">새 메시지</string>
+    <string name="notify_new_message_channel_description">후원 중·팔로우 중인 크리에이터의 새 메시지를 알려 드립니다</string>
+    <string name="notify_new_message_title">%1$s의 새 메시지</string>
+    <string name="notify_new_message_multiple_title">새 메시지 %1$d개가 있습니다</string>
+    <string name="setting_top_notification">알림</string>
+    <string name="setting_top_notification_new_post">새 게시물 알림</string>
+    <string name="setting_top_notification_new_post_description">후원 중·팔로우 중인 크리에이터의 새 게시물을 알려 드립니다</string>
+    <string name="setting_top_notification_new_message">새 메시지 알림</string>
+    <string name="setting_top_notification_new_message_description">후원 중·팔로우 중인 크리에이터의 새 메시지를 알려 드립니다</string>
+    <string name="setting_top_notification_hide_adult_contents">성인 콘텐츠 알림 숨기기</string>
+    <string name="setting_top_notification_hide_adult_contents_description">알림에 성인 게시물의 제목과 썸네일을 표시하지 않습니다</string>
+    <string name="ios_notification_explanation">후원하거나 팔로우하는 크리에이터의 새 게시물과 메시지를 받으려면 알림을 허용해 주세요.</string>
+    <string name="ios_notification_settings">설정 열기</string>
+    <string name="notification_permission_request_title">알림을 허용해 주세요</string>
+    <string name="notification_permission_request_message">후원 중·팔로우 중인 크리에이터의 새 게시물을 알려 드리려면 알림 권한이 필요합니다.</string>
+    <string name="notification_permission_request_button">허용</string>
     <string name="notify_download_title">다운로드중...</string>
     <string name="notify_download_message">일러스트 다운로드중 (%1$d 남음)</string>
     <string name="library_navigation_home">홈</string>
@@ -198,7 +221,6 @@
     <string name="post_detail_oldest_post">이전 포스트가 없습니다</string>
     <string name="post_detail_newest_post">다음 포스트가 없습니다</string>
     <string name="post_detail_all_posts">모든 포스트 보기</string>
-    <string name="post_detail_downloading">다운로드 중... (남은 %1$d개)</string>
     <string name="post_detail_open_browser">브라우저로 열기</string>
     <string name="post_image_download">이미지 다운로드</string>
     <string name="post_image_all_download">모든 이미지 다운로드</string>
@@ -300,6 +322,15 @@
     <string name="billing_plus_purchase_button">월 %1$s에 구매</string>
     <string name="billing_plus_purchase_trial_button">%1$s 무료 체험 시작</string>
     <string name="billing_plus_trial_label">무료 체험: %1$s</string>
+    <string name="billing_plus_intro_offer_first_month_label">첫 달 %1$s</string>
+    <string name="billing_plus_intro_offer_label">처음 %1$s: %2$s</string>
+    <string name="billing_plus_intro_offer_regular_price_label">이후 %1$s / %2$s</string>
+    <string name="billing_plus_intro_offer_remaining_label">남은 시간 %1$s</string>
+    <string name="billing_plus_purchase_intro_button">첫 달 %1$s로 후원</string>
+    <string name="offer_banner_trial_title">Plus를 %1$s 무료로 체험할 수 있어요</string>
+    <string name="offer_banner_intro_first_month_title">Plus 첫 달 %1$s</string>
+    <string name="offer_banner_intro_title">Plus 처음 %1$s %2$s</string>
+    <string name="billing_plus_subscribed_label">이용 중인 플랜</string>
     <string name="billing_plus_annual_discount_label">월 결제 대비 %1$d% 할인</string>
     <string name="billing_plus_trial_period_day">%1$d일</string>
     <string name="billing_plus_trial_period_week">%1$d주</string>
@@ -370,6 +401,8 @@
     <string name="welcome_login_button_login">로그인</string>
     <string name="welcome_login_button_next">다음</string>
     <string name="welcome_login_dialog_title">로그인 주의 사항</string>
+    <string name="welcome_login_pop_dialog_title">다시 로그인해 주세요</string>
+    <string name="welcome_login_pop_dialog_message">FANBOX 인증을 위해 현재 사용 중인 계정으로 다시 로그인해 주세요.\n\n이메일 주소와 비밀번호를 직접 입력해 로그인해 주세요.</string>
     <string name="welcome_login_dialog_message">구글이나 X (Twitter)의 OAuth를 이용한 인증은 보안상의 문제로 인해 지원하지 않습니다. 
 
 이메일 주소와 비밀번호를 직접 입력하여 로그인하십시오.</string>
@@ -401,4 +434,18 @@
     <string name="welcome_permission_optional">선택적 권한</string>
     <string name="welcome_permission_allow_button">허용</string>
     <string name="welcome_permission_complete_button">완료</string>
+    <string name="error_pop_required_title">FANBOX 인증이 필요합니다</string>
+    <string name="error_pop_required_description">이 게시물을 보려면 FANBOX 인증이 필요합니다. 게시물을 다시 불러오세요. 문제가 계속되면 같은 계정으로 다시 로그인해 주세요.</string>
+    <string name="error_pop_required_generic">FANBOX 인증이 필요합니다. 문제가 계속되면 같은 계정으로 다시 로그인해 주세요.</string>
+    <string name="setting_directory_photos">사진 보관함</string>
+    <string name="setting_directory_default_folder">기본값(Documents/FANBOX)</string>
+    <string name="setting_directory_reset_photos">사진 보관함으로 복원</string>
+    <string name="setting_directory_reset_folder">파일 저장 위치를 기본값으로 복원</string>
+    <string name="setting_directory_reselect_folder">폴더를 다시 선택하세요</string>
+    <string name="download_folder_failure">일부 이미지 또는 첨부 파일을 저장하지 못했습니다. 저장 위치를 확인하고 다시 다운로드하세요.</string>
+    <string name="download_folder_settings">저장 위치 설정</string>
+    <string name="setting_directory_choose_failed">저장 위치를 변경하지 못했습니다.</string>
+    <string name="download_interrupted">다운로드가 중단되었습니다.</string>
+    <string name="download_partial">다운로드가 중단되었습니다. 일부 항목이 저장되었을 수 있습니다. 저장 위치를 확인한 후 다시 다운로드하세요.</string>
+    <string name="ad_privacy_options">광고 개인정보 보호 설정</string>
 </resources>

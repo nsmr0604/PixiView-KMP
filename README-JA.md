@@ -53,6 +53,7 @@ FANBOX には Web 版しかなく、スマートフォンで投稿を閲覧す�
 #### Ready!!
 
 - FANBOX
+  - フォローと支援がともに 0 件なら「検索」から開始
   - フォローしているクリエイターの投稿を時系列順に表示
   - 支援しているクリエイターの投稿を時系列順に表示
   - フォローしているクリエイターを表示
@@ -63,6 +64,10 @@ FANBOX には Web 版しかなく、スマートフォンで投稿を閲覧す�
   - タグ検索
   - プラン検索
   - 通知の表示
+  - 支援中・フォロー中のクリエイターの新着投稿の通知
+  - 支援中・フォロー中のクリエイターからの新着メッセージの通知
+    - iOS では通知を許可すると、OS が選ぶタイミングで新着を確認します。最初の確認で基準日時を記録します。確認が遅れたり、一部の新着を通知できなかったりする場合があります。
+    - 通知には投稿のタイトル・画像やメッセージ本文が含まれます。ロック画面での表示は iOS の通知プレビュー設定で変更できます。
   - メッセージの表示
 - ダウンロード
   - 画像 / ファイル / GIF 形式でダウンロード
@@ -167,9 +172,18 @@ iOS は light と実際のコンパイルで確認する。
 これらのタスクは detekt が生成した source set の範囲を維持し、build ディレクトリ配下の生成物を除外する。
 KMP の `expect` / `actual` に関するコンパイラ解析診断が出る場合は、ルールの指摘件数、解析診断、実際の Android/iOS のコンパイル結果を分けて確認する。
 ログイベントを生成するテンプレートは `scripts/daifuku/templates/LogCategory.kt.erb` に置き、生成された宣言と合わせて更新する。
-生成後は `./gradlew :core:logs:detekt --auto-correct` で整形を確認する。
 ログイベントとパラメータの一覧は、カテゴリごとに `scripts/daifuku/log_definitions/` の Markdown に書く。送らなくなった定義は、生成の対象外の `scripts/daifuku/log_definitions/obsoleted/` に移す。
 各イベントは `<カテゴリ>_<イベント>` の名前で Firebase Analytics に送る（例: `billing_paywall_shown`）。
+両 OS とも `navigation_open_url` の URL からクエリとフラグメントを除外し、ブラウザには元の URL を渡す。iOS はアプリ内ブラウザの表示完了、または外部アプリへの遷移を OS が受理したかどうかを記録する。投稿本文の自動リンクはこのイベントを送信しない。
+使用できるパラメータ、ユーザー属性、生成・テスト・集計方法は[ログの語彙と集計方法](docs/analytics/logging.md)を参照する。
+
+両 OS で `application_open` は画面のライフサイクルが STARTED 以上でログ設定が完了した時点に送信する。`application_close` は open を送信した場合だけ、停止または画面の破棄時に送信する。`stay_time` は open からの経過秒数で、1 秒未満の端数は切り捨てる。
+
+## iOS のビルドと計測
+
+Xcode の Debug・Release ビルドでは、クラッシュ時のスタックトレースを解読できるように、Crashlytics のスクリプトが dSYM をバックグラウンドでアップロードします。
+Firebase は起動時に初期化します。Android は起動時に AdMob を初期化します。iOS はログインとアプリロック解除後に UMP で同意状態を確認し、広告を要求できる場合に AdMob を初期化します。AdMob の管理画面で IDFA メッセージを公開すると、UMP が説明と ATT の許可画面を順に表示します。再設定が必要な地域では設定の「プライバシーポリシー」の隣から広告の選択を変更できます。Debug でも Firebase Analytics と Crashlytics の自動収集は有効です。
+iOS では Kotlin の non-fatal の記録に、渡された例外のクラス名とスタックのアドレスを使用します。`recordDiagnostic` で記録するアプリの診断は、全文を送信します。HTTP 403 の診断には識別子を伏せた遷移先 URL が含まれます。`recordException` で記録する例外の本文は送信しません。custom key の値はそのまま送信するため、呼び出し側で機密情報を除外してください。
 
 ## Contribute
 
@@ -177,7 +191,9 @@ KMP の `expect` / `actual` に関するコンパイラ解析診断が出る場�
 
 何か不具合を発見したり機能を改善したい場合、機能を新たに開発したい場合は、まず issue を書いてください。その上であなた自身を assign し、開発に取り組んでください。pull request はいつでも歓迎です :smile:
 
-このアプリは AdMob を用いて収益化しています。GitHub から手動でビルドする際は AdMob App ID を `local.properties` に記述する必要があります。デフォルトではダミーの ID が入っているため、起動時にクラッシュします。もしくは AdMob の当該コードを削除してからアプリをビルドしてください。その他、 `local.properties` には様々な ID が記述されています。詳細は `androidApp/build.gradle.kts`、`shared/build.gradle.kts`、`core/common/src/commonMain/kotlin/me/matsumo/fanbox/core/common/PixiViewConfig.kt` をご覧ください。
+このアプリは AdMob を用いて収益化しています。GitHub から Android を手動でビルドする際は AdMob App ID を `local.properties` に記述する必要があります。デフォルトではダミーの ID が入っているため、起動時にクラッシュします。もしくは AdMob の当該コードを削除してからアプリをビルドしてください。その他、 `local.properties` には様々な ID が記述されています。詳細は `androidApp/build.gradle.kts`、`shared/build.gradle.kts`、`core/common/src/commonMain/kotlin/me/matsumo/fanbox/core/common/PixiViewConfig.kt` をご覧ください。
+
+iOS の SDK は `iosApp/iosApp/Info.plist` の `GADApplicationIdentifier` をアプリ ID として読み込みます。広告ユニットは `local.properties` または環境変数の `ADMOB_IOS_*_AD_UNIT_ID` を使い、未設定時には Google の iOS デモ用 ID を使います。デモ用 ID は Release も含めてビルド時に警告します。
 
 リリースビルド（`bundleRelease` / `assembleRelease`）は、次の Android 用の AdMob ID のいずれかが未設定またはテスト用 ID のままだと失敗します。`local.properties` に設定すべきキーはエラーメッセージに表示されます。debug ビルドでは、未設定のキーにテスト用 ID が使われます。
 

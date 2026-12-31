@@ -1,0 +1,181 @@
+package me.matsumo.fanbox.core.repository
+
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.withContext
+import kotlin.time.Duration
+
+/** 取得直前の実行可否を判定し、前面に戻るまで開始できないときは null を返す。 */
+internal interface DownloadExecution {
+    val requestInterval: Duration get() = Duration.ZERO
+    suspend fun begin(window: DownloadWindow): DownloadLease?
+    suspend fun awaitForeground() = Unit
+    fun notifyInterrupted() = Unit
+    fun notifyPartial() = Unit
+}
+
+/** キューを処理する間のバックグラウンド実行の終了処理。 */
+internal fun interface DownloadLease {
+    suspend fun end(isSuccessful: Boolean)
+}
+
+/** 実行権の取得に失敗した場合も、バックグラウンドへの遷移で処理を中断する。 */
+internal class BackgroundGrant<Id : Any>(
+    private val onExpired: () -> Unit,
+    private val release: (Id) -> Unit,
+) {
+    private var isEnded = false
+    private var identifier: Id? = null
+
+    fun acquired(id: Id?) {
+        if (isEnded) {
+            id?.let(release)
+        } else {
+            identifier = id
+        }
+    }
+
+    fun backgrounded() {
+        if (identifier == null) expire()
+    }
+
+    fun expire() {
+        if (isEnded) return
+
+        try {
+            onExpired()
+        } finally {
+            end()
+        }
+    }
+
+    fun end() {
+        if (isEnded) return
+
+        isEnded = true
+        identifier?.let(release)
+        identifier = null
+    }
+}
+
+/** 保存開始と期限切れの順序を確定し、保存済みの可能性がある処理の再投入を防ぐ。 */
+private enum class Phase {
+    Receiving,
+    Saving,
+    Retry,
+    Interrupted,
+    Partial,
+    Finished,
+}
+
+/** 待機列に戻すか、利用者に中断を通知するかを決める処理結果。 */
+internal enum class RunResult {
+    Completed,
+    Stopped,
+    Retry,
+    Interrupted,
+    Partial,
+}
+
+/** 実行ごとに子 Job を分離し、古い期限切れ通知の影響をこの実行内に限定する。 */
+internal class DownloadRun(val key: String, private val session: DownloadSession) : WindowSlot {
+    private val waiting = MutableStateFlow<Job?>(null)
+    private lateinit var child: Job
+    private val phase = MutableStateFlow(Phase.Receiving)
+    private val cancelled = MutableStateFlow(false)
+
+    val outcome = MutableStateFlow(DownloadOutcome())
+    val progress = DownloadProgress(session.progress::advance)
+    val isCancelled: Boolean get() = cancelled.value
+    var isClaimed = false
+        private set
+
+    fun claim() {
+        isClaimed = true
+    }
+
+    fun cancelRetry() {
+        cancelled.value = true
+        waiting.value?.cancel()
+    }
+
+    fun startSaving(): Boolean {
+        phase.compareAndSet(Phase.Receiving, Phase.Saving)
+
+        return phase.value == Phase.Saving
+    }
+
+    suspend fun resumeInForeground(onWaiting: (Boolean) -> Unit) {
+        val job = currentCoroutineContext()[Job] ?: error("Missing download job")
+
+        waiting.value = job
+
+        try {
+            if (isCancelled) job.cancel()
+
+            session.pause(this)
+            onWaiting(true)
+            session.resume(this)
+        } finally {
+            waiting.value = null
+        }
+
+        currentCoroutineContext().ensureActive()
+        onWaiting(false)
+    }
+
+    suspend fun execute(process: suspend () -> Unit): RunResult = supervisorScope {
+        child = launch(start = CoroutineStart.LAZY) {
+            try {
+                process()
+            } finally {
+                finish()
+            }
+        }
+
+        try {
+            if (!session.attach(this@DownloadRun)) child.cancel()
+
+            child.join()
+
+            result()
+        } finally {
+            withContext(NonCancellable) { child.cancelAndJoin() }
+            session.detach(this@DownloadRun)
+        }
+    }
+
+    private fun result(): RunResult = when {
+        phase.value == Phase.Interrupted && isClaimed -> RunResult.Interrupted
+        phase.value == Phase.Partial -> RunResult.Partial
+        phase.value == Phase.Retry && !isCancelled -> RunResult.Retry
+        child.isCancelled -> RunResult.Stopped
+        else -> RunResult.Completed
+    }
+
+    // システム UI の取消と OS の期限切れを識別できないため、自動再投入を避ける。
+    fun interrupt(isContinued: Boolean) {
+        val beforeSaving = if (isContinued) Phase.Interrupted else Phase.Retry
+
+        interrupt(beforeSaving)
+    }
+
+    private fun interrupt(beforeSaving: Phase) {
+        val shouldStop = phase.compareAndSet(Phase.Receiving, beforeSaving) ||
+            phase.compareAndSet(Phase.Saving, Phase.Partial)
+
+        if (shouldStop) child.cancel()
+    }
+
+    private fun finish() {
+        phase.compareAndSet(Phase.Receiving, Phase.Finished)
+        phase.compareAndSet(Phase.Saving, Phase.Finished)
+    }
+}

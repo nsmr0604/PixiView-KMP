@@ -3,7 +3,6 @@ package me.matsumo.fanbox.core.repository
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
-import androidx.paging.cachedIn
 import com.multiplatform.webview.cookie.WebViewCookieManager
 import io.github.aakira.napier.Napier
 import kotlinx.collections.immutable.ImmutableMap
@@ -11,6 +10,7 @@ import kotlinx.collections.immutable.PersistentMap
 import kotlinx.collections.immutable.minus
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.plus
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -38,14 +38,19 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import me.matsumo.fanbox.core.common.PixiViewConfig
-import me.matsumo.fanbox.core.common.util.recordException
+import me.matsumo.fanbox.core.common.util.recordDiagnostic
+import me.matsumo.fanbox.core.common.util.setCrashReportKey
 import me.matsumo.fanbox.core.common.util.suspendRunCatching
 import me.matsumo.fanbox.core.datastore.BlockDataStore
 import me.matsumo.fanbox.core.datastore.BookmarkDataStore
 import me.matsumo.fanbox.core.datastore.OldCookieDataStore
 import me.matsumo.fanbox.core.datastore.SettingDataStore
 import me.matsumo.fanbox.core.datastore.cookie.MigratingFanboxCookieStorage
+import me.matsumo.fanbox.core.logs.category.CreatorsLog
+import me.matsumo.fanbox.core.logs.logger.send
+import me.matsumo.fanbox.core.logs.logger.visits
 import me.matsumo.fanbox.core.model.FanboxErrorKind
+import me.matsumo.fanbox.core.model.FanboxForbiddenReason
 import me.matsumo.fanbox.core.model.GuestSource
 import me.matsumo.fanbox.core.model.LoginState
 import me.matsumo.fanbox.core.model.fanbox.Bell
@@ -67,6 +72,8 @@ import me.matsumo.fanbox.core.model.fanbox.PostDetail
 import me.matsumo.fanbox.core.model.fanbox.PostId
 import me.matsumo.fanbox.core.model.fanbox.Tag
 import me.matsumo.fanbox.core.model.fanbox.UserId
+import me.matsumo.fanbox.core.model.forbiddenReasonOf
+import me.matsumo.fanbox.core.model.toFanboxErrorKind
 import me.matsumo.fanbox.core.model.toLoginState
 import me.matsumo.fanbox.core.repository.mapper.toBell
 import me.matsumo.fanbox.core.repository.mapper.toComment
@@ -96,14 +103,25 @@ import me.matsumo.fanbox.core.repository.paging.HomePostsPagingSource
 import me.matsumo.fanbox.core.repository.paging.SearchCreatorsPagingSource
 import me.matsumo.fanbox.core.repository.paging.SearchPostsPagingSource
 import me.matsumo.fanbox.core.repository.paging.SupportedPostsPagingSource
+import me.matsumo.fanbox.core.repository.pop.PopEventReporter
+import me.matsumo.fanbox.core.repository.pop.handlePopAttemptForForceRelogin
+import me.matsumo.fanbox.core.repository.pop.isWithinForcePopReloginSuppressionWindow
+import me.matsumo.fanbox.core.repository.pop.minutesSinceLastPopSuccess
+import me.matsumo.fanbox.core.repository.pop.popSuccessElapsedBucket
 import me.matsumo.fankt.fanbox.Fanbox
 import me.matsumo.fankt.fanbox.FanboxCookieRecord
 import me.matsumo.fankt.fanbox.FanboxException
 import me.matsumo.fankt.fanbox.FanboxListItemSchemaMismatch
 import me.matsumo.fankt.fanbox.FanboxLogLevel
 import me.matsumo.fankt.fanbox.InMemoryFanboxTokenStore
+import me.matsumo.fankt.fanbox.pop.FanboxPopAttempt
+import me.matsumo.fankt.fanbox.pop.FanboxPopKeyStore
 import org.koin.core.component.KoinComponent
 import kotlin.random.Random
+import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.ExperimentalTime
 
 // 同じ認証セッションを使う FANBOX API の窓口として、endpoint ごとの操作を1つの契約にまとめる。
 @Suppress("TooManyFunctions")
@@ -117,6 +135,9 @@ interface FanboxRepository {
 
     /** FANBOX の request と response を処理している guest の出所。 */
     val guestSource: StateFlow<GuestSource>
+
+    /** ログイン中の利用者のフォローと支援に基づくライブラリの表示判定。 */
+    val libraryAccount: LibraryAccount
 
     /**
      * クリエイターの userId ごとに、最後に分かったフォロー状態。
@@ -135,6 +156,43 @@ interface FanboxRepository {
 
     suspend fun logout()
     suspend fun clearSession()
+
+    /** アプリの鍵ストアに PoP の鍵が保存されているかを返す。 */
+    suspend fun hasPopKey(): Boolean
+
+    /**
+     * 強制 PoP ログインの 1 回限りの目印が立っているかを返す。
+     *
+     * 画面の回転や途中離脱では消さず、ログインを完了したときに消去する。
+     */
+    suspend fun isForcePopLoginPending(): Boolean
+
+    /**
+     * 強制 PoP ログインの 1 回限りの目印を保存または消去する。
+     *
+     * 画面の再生成で失われないよう、消去はログイン完了時のみ行う。
+     */
+    suspend fun setForcePopLoginPending(isPending: Boolean)
+
+    /** 403 応答を待たずに PoP の手続きを 1 回試す。 */
+    suspend fun performPop(
+        endpoint: String = "login",
+        timeout: Duration = 10.seconds,
+    ): FanboxPopAttempt
+
+    /**
+     * ログイン完了時の PoP 関連状態を更新する。
+     *
+     * 強制 PoP の目印を消去し、強制 PoP ログイン完了から 1 時間の再ログイン抑止と
+     * 再ログイン後初回の PoP 試行を記録する目印を設定する。WebView の `/pop` で
+     * 受け入れられた `verify` または `register`（HTTP 200）を観測していた場合は
+     * 最後に PoP が成功した時刻も更新する。
+     */
+    suspend fun onLoginCompleted(
+        isForcedPop: Boolean,
+        isWebPopSucceeded: Boolean,
+    )
+
     suspend fun setSessionId(sessionId: String)
 
     /**
@@ -146,6 +204,7 @@ interface FanboxRepository {
     suspend fun importPreRoomSession(): Boolean
 
     suspend fun setCookies(cookies: List<FanboxCookieRecord>)
+
     suspend fun updateCsrfToken()
     suspend fun getMetadata(): MetaData
 
@@ -157,10 +216,20 @@ interface FanboxRepository {
      */
     suspend fun checkLoginState(): LoginState
 
+    /** ロードした guest の manifest の metadata を返す。組み込みの guest で動いているときは空の Map を返す。 */
+    suspend fun getGuestMetadata(): Map<String, String>
+
     suspend fun getHomePosts(
         cursor: Cursor?,
         loadSize: Int = cursor?.limit ?: 10,
     ): PageCursorInfo<Post>
+
+    /**
+     * 画面を持たない処理から、ホームの投稿一覧を取得する。
+     *
+     * 認証切れでも [sessionInvalidatedTrigger] に通知しない。通知は画面が次に購読したときに届き、ログイン画面へ遷移させるため。
+     */
+    suspend fun getHomePostsInBackground(cursor: Cursor?): PageCursorInfo<Post>
 
     suspend fun getSupportedPosts(
         cursor: Cursor?,
@@ -197,24 +266,22 @@ interface FanboxRepository {
 
     fun getHomePostsPager(loadSize: Int, isHideRestricted: Boolean): Flow<PagingData<Post>>
 
-    fun getHomePostsPagerCache(loadSize: Int, isHideRestricted: Boolean): Flow<PagingData<Post>>
-
     fun getSupportedPostsPager(loadSize: Int, isHideRestricted: Boolean): Flow<PagingData<Post>>
-
-    fun getSupportedPostsPagerCache(loadSize: Int, isHideRestricted: Boolean): Flow<PagingData<Post>>
 
     // Flow を返す前に、取得開始時点のページカーソルをサーバーから確定する。
     @Suppress("SuspendFunWithFlowReturnType")
     suspend fun getCreatorPostsPager(creatorId: CreatorId, loadSize: Int): Flow<PagingData<Post>>
 
-    fun getCreatorPostsPagerCache(): Flow<PagingData<Post>>?
     fun getPostsFromQueryPager(
         query: String,
         creatorId: CreatorId? = null,
+        onResult: (String) -> Unit,
     ): Flow<PagingData<Post>>
 
-    fun getPostsFromQueryPagerCache(): Flow<PagingData<Post>>?
-    fun getCreatorsFromQueryPager(query: String): Flow<PagingData<CreatorDetail>>
+    fun getCreatorsFromQueryPager(
+        query: String,
+        onResult: (String) -> Unit,
+    ): Flow<PagingData<CreatorDetail>>
 
     suspend fun getFollowingCreators(): List<CreatorDetail>
     suspend fun getFollowingPixivCreators(): List<CreatorDetail>
@@ -232,12 +299,19 @@ interface FanboxRepository {
     suspend fun getUnpaidRecords(): List<PaidRecord>
 
     suspend fun getNewsLetters(): List<NewsLetter>
+
+    /**
+     * 画面を持たない処理から、メッセージ（ニュースレター）の一覧を取得する。
+     *
+     * 認証切れでも [sessionInvalidatedTrigger] に通知しない。通知は画面が次に購読したときに届き、ログイン画面へ遷移させるため。
+     */
+    suspend fun getNewsLettersInBackground(): List<NewsLetter>
     suspend fun getBells(
         page: Int = 0,
     ): PageNumberInfo<Bell>
 
     suspend fun likePost(postId: PostId)
-    suspend fun likeComment(commentId: CommentId)
+    suspend fun likeComment(postId: PostId, commentId: CommentId)
 
     suspend fun addComment(
         postId: PostId,
@@ -246,7 +320,7 @@ interface FanboxRepository {
         parentCommentId: CommentId? = null,
     )
 
-    suspend fun deleteComment(commentId: CommentId)
+    suspend fun deleteComment(postId: PostId, commentId: CommentId)
 
     suspend fun followCreator(creatorUserId: UserId)
     suspend fun unfollowCreator(creatorUserId: UserId)
@@ -287,11 +361,21 @@ class FanboxRepositoryImpl(
     private val cookieStorage: MigratingFanboxCookieStorage,
     private val guestCacheFactory: GuestCacheFactory,
     private val pixiViewConfig: PixiViewConfig,
+    private val popKeyStore: FanboxPopKeyStore,
 ) : FanboxRepository,
     KoinComponent {
 
     private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
+
+    // 記録済みの 403 の endpoint と理由。同じ障害を何度も記録しないために持つ。
+    private val reportedForbidden = mutableSetOf<String>()
+    private val reportedForbiddenMutex = Mutex()
+    private val forcePopReloginMutex = Mutex()
     private val guestEventReporter = GuestEventReporter(scope)
+    private val popEventReporter = PopEventReporter(scope)
+
+    // fankt の通知順に成功と拒否を処理し、成功後の拒否より後にループ抑止を解除する競合を防ぐ。
+    private val popAttempts = Channel<FanboxPopAttempt>(Channel.UNLIMITED)
 
     // guest を読み込み直すときに Fanbox を作り直しても CSRF token が失われないよう、生成した Fanbox のあいだで共有する。
     private val tokenStore = InMemoryFanboxTokenStore()
@@ -306,10 +390,6 @@ class FanboxRepositoryImpl(
     private val followChangeMutex = Mutex()
     private val postCache = mutableMapOf<PostId, PostDetail>()
     private val creatorAllPostsCache = mutableMapOf<CreatorId, List<Post>>()
-    private var homePostsPager: Flow<PagingData<Post>>? = null
-    private var supportedPostsPager: Flow<PagingData<Post>>? = null
-    private var creatorPostsPager: Flow<PagingData<Post>>? = null
-    private var searchPostsPager: Flow<PagingData<Post>>? = null
 
     // ログアウトの完了を待つ呼び出し元を止めないため、受け手がいなくても送信が進む容量を持たせる。
     private val _logoutTrigger = Channel<Long>(Channel.CONFLATED)
@@ -322,6 +402,18 @@ class FanboxRepositoryImpl(
     override val logoutTrigger: Flow<Long> = _logoutTrigger.receiveAsFlow()
     override val sessionInvalidatedTrigger: Flow<Long> = _sessionInvalidatedTrigger.receiveAsFlow()
     override val guestSource: StateFlow<GuestSource> = guestEventReporter.source
+    override val libraryAccount = LibraryAccount(
+        scope = scope,
+        read = userDataStore::loadLibraryMode,
+        save = userDataStore::saveLibraryMode,
+        resolve = {
+            resolveLibraryMode(
+                following = { queryMembership { fanbox.getFollowingCreators(it) } },
+                supporting = { queryMembership { fanbox.getSupportedPlans(it) } },
+            )
+        },
+    )
+
     override val followStates: StateFlow<ImmutableMap<UserId, Boolean>> = _followStates.asStateFlow()
 
     override val bookmarkedPostsIds: SharedFlow<List<PostId>> = bookmarkDataStore.data
@@ -333,6 +425,12 @@ class FanboxRepositoryImpl(
         .shareIn(scope, SharingStarted.Eagerly, replay = 1)
 
     init {
+        scope.launch {
+            for (attempt in popAttempts) {
+                suspendRunCatching { processPopAttempt(attempt) }
+            }
+        }
+
         // 配信先は Fanbox の生成時に決まるため、developer mode を切り替えたら選び直した配信先から読み込み直す
         scope.launch {
             userDataStore.storedSetting
@@ -341,6 +439,18 @@ class FanboxRepositoryImpl(
                 .filter { it != fanboxState.value.channel }
                 .collect { replaceFanbox(it) }
         }
+    }
+
+    private suspend fun queryMembership(fetch: suspend ((FanboxListItemSchemaMismatch) -> Unit) -> List<*>): Membership {
+        var incomplete = false
+        val items = withSessionCheck {
+            fetch { mismatch ->
+                incomplete = true
+                recordSchemaMismatch(mismatch)
+            }
+        }
+
+        return membership(items.size, incomplete)
     }
 
     override suspend fun reloadGuest() = replaceFanbox(loadGuestChannel(userDataStore))
@@ -366,6 +476,8 @@ class FanboxRepositoryImpl(
             tokenStore = tokenStore,
             guestCacheFactory = guestCacheFactory,
             guestEventListener = guestEventReporter::report,
+            popKeyStore = popKeyStore,
+            popEventListener = ::onPopAttempt,
             bypassesCdnCache = bypassesCdnCache,
         ),
     )
@@ -385,14 +497,23 @@ class FanboxRepositoryImpl(
      * 呼び出し元が取り消されても最後まで行う。途中で止まると資格情報が消し残り、
      * どこかの保存先から復活するため。
      *
-     * 資格情報に加えて、ブックマークとブロックの設定も消す。
+     * 資格情報に加えて、ブックマークとブロックの設定と、PoP の鍵も消す。PoP の鍵はアカウントに登録されるため、
+     * 別のアカウントでログインし直したときに、前のアカウントの鍵で署名しないようにする。
+     * 再ログインのための [clearSession] では、同じアカウントで登録済みの鍵を使い続けるため消さない。
      */
     override suspend fun logout() = withContext(ioDispatcher + NonCancellable) {
         clearSession()
 
+        runCatching { popKeyStore.delete() }.onFailure { failure ->
+            Napier.w(failure) { "Failed to delete the FANBOX PoP key while logging out." }
+        }
+
         bookmarkDataStore.clear()
         blockDataStore.clear()
-        userDataStore.setFollowTabDefaultHome(false)
+        userDataStore.setFollowTabDefaultHome(
+            isFollowTabDefaultHome = false,
+            isDefault = true,
+        )
 
         _logoutTrigger.send(Random.nextLong())
     }
@@ -407,6 +528,8 @@ class FanboxRepositoryImpl(
      * 最後まで行う。
      */
     override suspend fun clearSession() = withContext(ioDispatcher + NonCancellable) {
+        libraryAccount.bind(null)
+
         runCatching {
             withContext(Dispatchers.Main) { WebViewCookieManager().removeAllCookies() }
         }.onFailure { failure ->
@@ -416,11 +539,140 @@ class FanboxRepositoryImpl(
         cookieStorage.logout()
 
         userDataStore.setTestUser(false)
+        userDataStore.setForcePopLoginCompletedEpochMillis(null)
         _followStates.value = persistentMapOf()
+    }
+
+    override suspend fun hasPopKey(): Boolean = withContext(ioDispatcher) {
+        runCatching { popKeyStore.load() != null }.getOrDefault(false)
+    }
+
+    override suspend fun isForcePopLoginPending(): Boolean = userDataStore.isForcePopLoginPending()
+
+    override suspend fun setForcePopLoginPending(isPending: Boolean) {
+        userDataStore.setForcePopLoginPending(isPending)
+    }
+
+    @OptIn(ExperimentalTime::class)
+    override suspend fun performPop(
+        endpoint: String,
+        timeout: Duration,
+    ): FanboxPopAttempt {
+        val attempt = fanbox.performPop(
+            endpoint = endpoint,
+            timeout = timeout,
+        )
+
+        if (attempt.isAccepted) {
+            suspendRunCatching {
+                userDataStore.setLastPopSuccessEpochMillis(Clock.System.now().toEpochMilliseconds())
+            }
+        }
+
+        return attempt
+    }
+
+    @OptIn(ExperimentalTime::class)
+    override suspend fun onLoginCompleted(
+        isForcedPop: Boolean,
+        isWebPopSucceeded: Boolean,
+    ) = withContext(ioDispatcher + NonCancellable) {
+        forcePopReloginMutex.withLock {
+            savePopLoginCompletion(
+                isForcedPop = isForcedPop,
+                isWebPopSucceeded = isWebPopSucceeded,
+            )
+        }
+    }
+
+    @OptIn(ExperimentalTime::class)
+    private suspend fun savePopLoginCompletion(isForcedPop: Boolean, isWebPopSucceeded: Boolean) {
+        val nowEpochMillis = Clock.System.now().toEpochMilliseconds()
+        val forcedLoginCompletedAt = nowEpochMillis.takeIf { isForcedPop }
+
+        // 目印を消す前にループ防止を保存する。途中でプロセスが終了しても再ログインを繰り返さないため。
+        userDataStore.setForcePopLoginCompletedEpochMillis(forcedLoginCompletedAt)
+        userDataStore.setPendingFirstPopAfterRelogin(isForcedPop)
+        userDataStore.setForcePopLoginPending(false)
+
+        if (isWebPopSucceeded) {
+            userDataStore.setLastPopSuccessEpochMillis(nowEpochMillis)
+        }
+    }
+
+    /** どの API の確定拒否でも、進行中の再ログインやループ抑止がなければセッションを破棄する。 */
+    private suspend fun reloginForForcePop(): Boolean = withContext(ioDispatcher + NonCancellable) {
+        forcePopReloginMutex.withLock {
+            val isAlreadyHandled = userDataStore.isForcePopLoginPending() || isForcePopReloginSuppressed()
+            if (isAlreadyHandled) return@withLock false
+
+            userDataStore.setForcePopLoginPending(true)
+            clearSession()
+            _sessionInvalidatedTrigger.send(Random.nextLong())
+            true
+        }
+    }
+
+    private fun onPopAttempt(attempt: FanboxPopAttempt) {
+        popAttempts.trySend(attempt)
+    }
+
+    @OptIn(ExperimentalTime::class)
+    private suspend fun processPopAttempt(attempt: FanboxPopAttempt) {
+        val nowMillis = Clock.System.now().toEpochMilliseconds()
+        val lastSuccessMillis = suspendRunCatching { userDataStore.lastPopSuccessEpochMillis() }.getOrNull()
+        val isForced = suspendRunCatching {
+            userDataStore.consumePendingFirstPopAfterRelogin()
+        }.getOrDefault(false)
+        val minutes = minutesSinceLastPopSuccess(
+            lastSuccessEpochMillis = lastSuccessMillis,
+            nowEpochMillis = nowMillis,
+        )
+
+        if (attempt.isAccepted) {
+            suspendRunCatching { userDataStore.setLastPopSuccessEpochMillis(nowMillis) }
+        }
+
+        handlePopAttemptForForceRelogin(
+            attempt = attempt,
+            readSuppression = { suspendRunCatching { isForcePopReloginSuppressed() }.getOrNull() },
+            startRelogin = { suspendRunCatching { reloginForForcePop() }.getOrDefault(false) },
+            report = ::reportForcePopRelogin,
+        )
+
+        popEventReporter.report(
+            attempt = attempt,
+            minutesSinceLastPopSuccess = minutes,
+            elapsedType = popSuccessElapsedBucket(minutes),
+            isForced = isForced,
+        )
+    }
+
+    @OptIn(ExperimentalTime::class)
+    private suspend fun isForcePopReloginSuppressed(): Boolean {
+        val completedAt = userDataStore.forcePopLoginCompletedEpochMillis()
+
+        return isWithinForcePopReloginSuppressionWindow(
+            completedAtEpochMillis = completedAt,
+            now = Clock.System.now(),
+        )
+    }
+
+    private suspend fun reportForcePopRelogin(result: String, failureKind: String) {
+        val count = suspendRunCatching {
+            if (result == "triggered") userDataStore.incrementForcePopReloginCount() else userDataStore.forcePopReloginCount()
+        }.getOrDefault(0)
+
+        popEventReporter.reportForceRelogin(
+            result = result,
+            failure = failureKind,
+            count = count,
+        )
     }
 
     override suspend fun setSessionId(sessionId: String) {
         resetUnreadableSession()
+        userDataStore.setForcePopLoginCompletedEpochMillis(null)
         fanbox.setFanboxSessionId(sessionId)
     }
 
@@ -443,12 +695,15 @@ class FanboxRepositoryImpl(
 
     override suspend fun setCookies(cookies: List<FanboxCookieRecord>) {
         resetUnreadableSession()
+        userDataStore.setForcePopLoginCompletedEpochMillis(null)
         fanbox.setCookies(cookies, reset = true)
     }
 
     override suspend fun updateCsrfToken() {
         fanbox.updateCsrfToken()
     }
+
+    override suspend fun getGuestMetadata(): Map<String, String> = fanbox.getGuestMetadata()
 
     override suspend fun checkLoginState(): LoginState {
         if (cookieStorage.isStoredSessionUnreadable()) return LoginState.SessionUnreadable
@@ -480,7 +735,7 @@ class FanboxRepositoryImpl(
         if (loginState.errorKind == FanboxErrorKind.Network) return
 
         val endpoint = (failure as? FanboxException)?.endpoint
-        recordException(IllegalStateException("Login check failed. kind=${loginState.errorKind}, endpoint=$endpoint"))
+        recordDiagnostic(IllegalStateException("Login check failed. kind=${loginState.errorKind}, endpoint=$endpoint"))
     }
 
     /**
@@ -501,7 +756,7 @@ class FanboxRepositoryImpl(
      * ログ出力は fankt が同じ内容を Napier へ出すため行わない。
      */
     private fun recordSchemaMismatch(mismatch: FanboxListItemSchemaMismatch) {
-        recordException(
+        recordDiagnostic(
             IllegalStateException(
                 "FANBOX list item schema mismatch. endpoint=${mismatch.endpoint}, indexPath=${mismatch.indexPath}",
             ),
@@ -509,16 +764,54 @@ class FanboxRepositoryImpl(
     }
 
     /**
-     * FANBOX API の認証切れを通知し、呼び出し元へ例外を再送出する。
+     * FANBOX API の認証切れを通知し、呼び出し元へ例外を再送出する。FANBOX 自身が返した 403 は理由を記録してから再送出する。
      *
      * [logout] とセッション設定系は包まない。ログアウト中の 401 で [logoutTrigger] と二重に通知したり、
      * セッションを設定する処理を認証済み API として扱ったりしないため。
      */
     private suspend fun <T> withSessionCheck(block: suspend () -> T): T = try {
-        block()
+        reportingForbidden(isBackground = false, block = block)
     } catch (exception: FanboxException.Unauthorized) {
         _sessionInvalidatedTrigger.send(Random.nextLong())
         throw exception
+    }
+
+    /** FANBOX 自身が返した 403 の理由を記録し、呼び出し元へ例外を再送出する。 */
+    private suspend fun <T> reportingForbidden(isBackground: Boolean, block: suspend () -> T): T = try {
+        block()
+    } catch (exception: FanboxException.Forbidden) {
+        reportFanboxForbidden(exception, isBackground)
+        throw exception
+    }
+
+    /**
+     * FANBOX 自身が返した 403 の理由をクラッシュレポート基盤へ記録する。
+     *
+     * 支援しているのに投稿を閲覧できない 403 の理由を判別できるよう、本文の `error` と遷移先の URL を記録する。
+     * 値は [FanboxForbiddenReason.describe] で識別子を伏せる。本文に `error` がない 403（画像の取得など）と、
+     * Cloudflare による 403 は記録しない。
+     *
+     * 理由は custom key にも設定し、以降に記録されるクラッシュと non-fatal に添える。Crashlytics が送信前に保持する
+     * 記録の数には上限があり、画面側が記録する元の例外で詳しい記録が押し出されても、理由を失わないため。
+     * PoP を求められた場合は `fanbox_pop_seen_*` も設定し、後の別種の 403 で直近の理由が上書きされても判別できるようにする。
+     * 詳しい記録は endpoint・理由の区分・foreground / background の組み合わせごとに、プロセスの中で 1 回だけ残す。
+     */
+    private suspend fun reportFanboxForbidden(exception: FanboxException.Forbidden, isBackground: Boolean) {
+        if (exception.toFanboxErrorKind() != FanboxErrorKind.Forbidden) return
+
+        val reason = forbiddenReasonOf(exception.rawBody) ?: return
+        val context = if (isBackground) "background" else "foreground"
+        val description = "endpoint=${exception.endpoint}, context=$context, ${reason.describe()}"
+
+        setCrashReportKey("fanbox_forbidden_$context", description)
+
+        // 直近の理由は別種の 403 で上書きされるため、PoP を求められた事実はプロセスの中で保持する。
+        if (reason.errorCategory().startsWith("pop_")) setCrashReportKey("fanbox_pop_seen_$context", "true")
+
+        val key = "${exception.endpoint} ${reason.errorCategory()} $context"
+        val isFirst = reportedForbiddenMutex.withLock { reportedForbidden.add(key) }
+
+        if (isFirst) recordDiagnostic(IllegalStateException("FANBOX forbidden. $description"))
     }
 
     override suspend fun getMetadata(): MetaData = withSessionCheck {
@@ -526,8 +819,16 @@ class FanboxRepositoryImpl(
     }
 
     override suspend fun getHomePosts(cursor: Cursor?, loadSize: Int): PageCursorInfo<Post> = withSessionCheck {
-        fanbox.getHomePosts(cursor?.toFanboxCursor(), ::recordSchemaMismatch).toPageCursorInfo { it.toPost() }
+        fetchHomePosts(cursor)
     }
+
+    override suspend fun getHomePostsInBackground(cursor: Cursor?): PageCursorInfo<Post> = reportingForbidden(isBackground = true) {
+        fetchHomePosts(cursor)
+    }
+
+    private suspend fun fetchHomePosts(cursor: Cursor?): PageCursorInfo<Post> = fanbox
+        .getHomePosts(cursor?.toFanboxCursor(), ::recordSchemaMismatch)
+        .toPageCursorInfo { it.toPost() }
 
     override suspend fun getSupportedPosts(cursor: Cursor?, loadSize: Int): PageCursorInfo<Post> = withSessionCheck {
         fanbox.getSupportedPosts(cursor?.toFanboxCursor(), ::recordSchemaMismatch).toPageCursorInfo { it.toPost() }
@@ -593,10 +894,6 @@ class FanboxRepositoryImpl(
         },
     )
         .flow
-        .cachedIn(scope)
-        .also { homePostsPager = it }
-
-    override fun getHomePostsPagerCache(loadSize: Int, isHideRestricted: Boolean): Flow<PagingData<Post>> = homePostsPager ?: getHomePostsPager(loadSize, isHideRestricted)
 
     override fun getSupportedPostsPager(loadSize: Int, isHideRestricted: Boolean): Flow<PagingData<Post>> = Pager(
         config = PagingConfig(pageSize = loadSize),
@@ -606,10 +903,6 @@ class FanboxRepositoryImpl(
         },
     )
         .flow
-        .cachedIn(scope)
-        .also { supportedPostsPager = it }
-
-    override fun getSupportedPostsPagerCache(loadSize: Int, isHideRestricted: Boolean): Flow<PagingData<Post>> = supportedPostsPager ?: getSupportedPostsPager(loadSize, isHideRestricted)
 
     // Flow の生成に必要なカーソル一覧を先に取得し、取得失敗を呼び出し側へ返す。
     @Suppress("SuspendFunWithFlowReturnType")
@@ -628,32 +921,22 @@ class FanboxRepositoryImpl(
             },
         )
             .flow
-            .cachedIn(scope)
-            .also { creatorPostsPager = it }
     }
 
-    override fun getCreatorPostsPagerCache(): Flow<PagingData<Post>>? = creatorPostsPager
-
-    override fun getPostsFromQueryPager(query: String, creatorId: CreatorId?): Flow<PagingData<Post>> = Pager(
-        config = PagingConfig(pageSize = 10),
-        initialKey = null,
-        pagingSourceFactory = {
-            SearchPostsPagingSource(this, creatorId, query)
-        },
+    override fun getPostsFromQueryPager(
+        query: String,
+        creatorId: CreatorId?,
+        onResult: (String) -> Unit,
+    ): Flow<PagingData<Post>> = searchPostsPager(
+        query = query,
+        creatorId = creatorId,
+        onResult = onResult,
     )
-        .flow
-        .cachedIn(scope)
-        .also { searchPostsPager = it }
 
-    override fun getPostsFromQueryPagerCache(): Flow<PagingData<Post>>? = searchPostsPager
-
-    override fun getCreatorsFromQueryPager(query: String): Flow<PagingData<CreatorDetail>> = Pager(
-        config = PagingConfig(pageSize = 10),
-        initialKey = null,
-        pagingSourceFactory = {
-            SearchCreatorsPagingSource(this, query)
-        },
-    ).flow
+    override fun getCreatorsFromQueryPager(
+        query: String,
+        onResult: (String) -> Unit,
+    ): Flow<PagingData<CreatorDetail>> = searchCreatorsPager(query, onResult)
 
     override suspend fun getFollowingCreators(): List<CreatorDetail> = withSessionCheck {
         fanbox.getFollowingCreators(::recordSchemaMismatch)
@@ -708,8 +991,14 @@ class FanboxRepositoryImpl(
     }
 
     override suspend fun getNewsLetters(): List<NewsLetter> = withSessionCheck {
-        fanbox.getNewsLetters().map { it.toNewsLetter() }
+        fetchNewsLetters()
     }
+
+    override suspend fun getNewsLettersInBackground(): List<NewsLetter> = reportingForbidden(isBackground = true) {
+        fetchNewsLetters()
+    }
+
+    private suspend fun fetchNewsLetters(): List<NewsLetter> = fanbox.getNewsLetters().map { it.toNewsLetter() }
 
     override suspend fun getBells(page: Int): PageNumberInfo<Bell> = withSessionCheck {
         // 一覧を取得した時点で FANBOX 側の通知を既読にする。fankt 0.1.0 の既定は未読のまま残す
@@ -721,12 +1010,16 @@ class FanboxRepositoryImpl(
         ).toPageNumberInfo { it.toBell() }
     }
 
-    override suspend fun likePost(postId: PostId) = withSessionCheck {
-        fanbox.likePost(postId.toFanboxPostId())
+    override suspend fun likePost(postId: PostId) = PostAction(postId).like {
+        withSessionCheck {
+            fanbox.likePost(postId.toFanboxPostId())
+        }
     }
 
-    override suspend fun likeComment(commentId: CommentId) = withSessionCheck {
-        fanbox.likeComment(commentId.toFanboxCommentId())
+    override suspend fun likeComment(postId: PostId, commentId: CommentId) = PostAction(postId, commentId).likeComment {
+        withSessionCheck {
+            fanbox.likeComment(commentId.toFanboxCommentId())
+        }
     }
 
     override suspend fun addComment(
@@ -734,17 +1027,25 @@ class FanboxRepositoryImpl(
         comment: String,
         rootCommentId: CommentId?,
         parentCommentId: CommentId?,
-    ) = withSessionCheck {
-        fanbox.addComment(
-            postId = postId.toFanboxPostId(),
-            rootCommentId = rootCommentId?.toFanboxCommentId(),
-            parentCommentId = parentCommentId?.toFanboxCommentId(),
-            body = comment,
-        )
+    ) = PostAction(
+        postId = postId,
+        parent = parentCommentId,
+        root = rootCommentId,
+    ).comment {
+        withSessionCheck {
+            fanbox.addComment(
+                postId = postId.toFanboxPostId(),
+                rootCommentId = rootCommentId?.toFanboxCommentId(),
+                parentCommentId = parentCommentId?.toFanboxCommentId(),
+                body = comment,
+            )
+        }
     }
 
-    override suspend fun deleteComment(commentId: CommentId) = withSessionCheck {
-        fanbox.deleteComment(commentId.toFanboxCommentId())
+    override suspend fun deleteComment(postId: PostId, commentId: CommentId) = PostAction(postId, commentId).deleteComment {
+        withSessionCheck {
+            fanbox.deleteComment(commentId.toFanboxCommentId())
+        }
     }
 
     override suspend fun followCreator(creatorUserId: UserId) = changeFollowState(creatorUserId, isFollowed = true) {
@@ -772,19 +1073,34 @@ class FanboxRepositoryImpl(
         isFollowed: Boolean,
         request: suspend () -> Unit,
     ) = followChangeMutex.withLock {
+        val origin = visits.route
+        val type = if (isFollowed) "follow" else "unfollow"
         val previous = _followStates.value[creatorUserId]
 
         recordFollowState(creatorUserId, isFollowed)
 
         try {
-            withSessionCheck(request)
+            libraryAccount.changeFollow(isFollowed) { withSessionCheck(request) }
         } catch (exception: Throwable) {
             _followStates.update { states -> previous?.let { states + (creatorUserId to it) } ?: (states - creatorUserId) }
+
+            if (exception !is CancellationException) {
+                CreatorsLog.follow(
+                    type = type,
+                    isSuccess = false,
+                    referrer = origin,
+                ).send()
+            }
             throw exception
         }
 
         // 通信中に届いた取得結果が、変更前の状態で上書きしていることがあるため、成功した状態を書き直す
         recordFollowState(creatorUserId, isFollowed)
+        CreatorsLog.follow(
+            type = type,
+            isSuccess = true,
+            referrer = origin,
+        ).send()
     }
 
     override suspend fun blockCreator(creatorId: CreatorId) {
@@ -829,5 +1145,49 @@ class FanboxRepositoryImpl(
 /** FANBOX のセッション Cookie の名前。 */
 private const val FANBOX_SESSION_ID_NAME = "FANBOXSESSID"
 
+/**
+ * 読める状態のセッションが保存されているかを、Cookie の保存先から直接確かめる。
+ *
+ * [FanboxRepository] を生成しないため、guest のロードを含めて通信しない。FANBOX がそのセッションを受け付けるかは確かめない。
+ */
+suspend fun MigratingFanboxCookieStorage.hasStoredSession(): Boolean {
+    if (isStoredSessionUnreadable()) return false
+
+    return snapshot().any { cookie -> cookie.name == FANBOX_SESSION_ID_NAME && cookie.value.isNotBlank() }
+}
+
 /** [fanbox] と、その生成に使った guest の配信先。 */
 private class ChanneledFanbox(val channel: GuestChannel, val fanbox: Fanbox)
+
+private fun FanboxRepository.searchPostsPager(
+    query: String,
+    creatorId: CreatorId?,
+    onResult: (String) -> Unit,
+): Flow<PagingData<Post>> = Pager(
+    config = PagingConfig(pageSize = 10),
+    initialKey = null,
+    pagingSourceFactory = {
+        SearchPostsPagingSource(
+            fanboxRepository = this,
+            creatorId = creatorId,
+            tag = query,
+            onResult = onResult,
+        )
+    },
+)
+    .flow
+
+private fun FanboxRepository.searchCreatorsPager(
+    query: String,
+    onResult: (String) -> Unit,
+): Flow<PagingData<CreatorDetail>> = Pager(
+    config = PagingConfig(pageSize = 10),
+    initialKey = null,
+    pagingSourceFactory = {
+        SearchCreatorsPagingSource(
+            fanboxRepository = this,
+            query = query,
+            onResult = onResult,
+        )
+    },
+).flow

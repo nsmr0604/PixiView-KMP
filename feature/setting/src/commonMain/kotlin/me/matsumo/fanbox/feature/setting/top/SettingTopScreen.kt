@@ -51,6 +51,7 @@ import me.matsumo.fanbox.feature.setting.top.items.SettingTopAccountSection
 import me.matsumo.fanbox.feature.setting.top.items.SettingTopFileSection
 import me.matsumo.fanbox.feature.setting.top.items.SettingTopGeneralSection
 import me.matsumo.fanbox.feature.setting.top.items.SettingTopInformationSection
+import me.matsumo.fanbox.feature.setting.top.items.SettingTopNotificationSection
 import me.matsumo.fanbox.feature.setting.top.items.SettingTopOthersSection
 import me.matsumo.fanbox.feature.setting.top.items.SettingTopThemeSection
 import org.jetbrains.compose.resources.stringResource
@@ -135,6 +136,9 @@ internal fun SettingTopRoute(
             onClickFollowTabDefaultHome = viewModel::setFollowTabDefaultHome,
             onClickHideAdultContents = viewModel::setHideAdultContents,
             onClickOverrideAdultContents = viewModel::setOverrideAdultContents,
+            onClickNewPostNotification = viewModel::setNewPostNotificationEnabled,
+            onClickNewMessageNotification = viewModel::setNewMessageNotificationEnabled,
+            onClickHideAdultContentsInNotification = viewModel::setHideAdultContentsInNotification,
             onClickInfinityPostDetail = {
                 requirePlus(it, viewModel::setUseInfinityPostDetail, BillingReferrer.SETTING_INFINITY_POST_DETAIL)
             },
@@ -217,6 +221,9 @@ private fun SettingTopScreen(
     onClickGridMode: (Boolean) -> Unit,
     onClickInfinityPostDetail: (Boolean) -> Unit,
     onClickAutoImagePreview: (Boolean) -> Unit,
+    onClickNewPostNotification: (Boolean) -> Unit,
+    onClickNewMessageNotification: (Boolean) -> Unit,
+    onClickHideAdultContentsInNotification: (Boolean) -> Unit,
     onClickTeamsOfService: () -> Unit,
     onClickPrivacyPolicy: () -> Unit,
     onClickReshowReveal: () -> Unit,
@@ -299,6 +306,16 @@ private fun SettingTopScreen(
                     onClickGridMode = onClickGridMode,
                     onClickInfinityPostDetail = onClickInfinityPostDetail,
                     onClickAutoImagePreview = onClickAutoImagePreview,
+                )
+            }
+
+            item {
+                SettingTopNotificationSection(
+                    modifier = Modifier.fillMaxWidth(),
+                    setting = setting,
+                    onClickNewPostNotification = onClickNewPostNotification,
+                    onClickNewMessageNotification = onClickNewMessageNotification,
+                    onClickHideAdultContentsInNotification = onClickHideAdultContentsInNotification,
                 )
             }
 

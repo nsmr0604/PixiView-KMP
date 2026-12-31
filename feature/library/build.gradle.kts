@@ -11,11 +11,24 @@ plugins {
 kotlin {
     android {
         namespace = "me.matsumo.fanbox.feature.library"
+
+        withHostTest {}
     }
 
     sourceSets {
+        commonTest.dependencies {
+            implementation(kotlin("test"))
+        }
+
+        val androidHostTest by getting {
+            dependencies {
+                implementation(kotlin("test-junit"))
+            }
+        }
+
         commonMain.dependencies {
             implementation(libs.kmp.backhandler)
+            implementation(project(":core:billing"))
             implementation(project(":core:common"))
             implementation(project(":core:model"))
             implementation(project(":core:repository"))

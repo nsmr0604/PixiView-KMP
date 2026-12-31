@@ -11,6 +11,16 @@ object NotificationConfigs {
         notifyId = 2,
         channelId = "firebase",
     )
+    val newPost = NotificationConfig(
+        serviceId = 3,
+        notifyId = 3,
+        channelId = "newPost",
+    )
+    val newMessage = NotificationConfig(
+        serviceId = 4,
+        notifyId = 4,
+        channelId = "newMessage",
+    )
 }
 
 data class NotificationConfig(
